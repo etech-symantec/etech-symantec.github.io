@@ -34,7 +34,7 @@ document.addEventListener("DOMContentLoaded", function () {
         <nav class="header-nav" aria-label="공통 메뉴">
           <a href="https://etech-symantec.github.io/ce">　  </a>
           <a href="https://etech-calendar.vercel.app/">　</a>
-          <a href="https://etech-symantec.github.io/base64" class="nav-btn" title="base64/OCR 변환기" data-tip-description="Base64 인코딩·디코딩과 이미지 문자 인식을 지원하는 변환 도구" data-tip-features="Base64 변환|이미지 OCR|텍스트 처리"><span class="nav-icon">🏁</span><span class="nav-label">base64 OCR</span></a>
+          <a href="https://etech-symantec.github.io/base64" class="nav-btn" title="base64/OCR 변환기" data-tip-description="Base64 인코딩·디코딩과 이미지 문자 인식을 지원하는 변환 도구" data-tip-features="Base64 변환|이미지 OCR|텍스트 처리"><span class="nav-icon">🔡</span><span class="nav-label">base64 OCR</span></a>
           <a href="https://etech-symantec.github.io/broadcom" class="nav-btn" title="Broadcom" data-tip-description="Broadcom 기술지원 및 관련 자료로 이동하는 링크 모음" data-tip-features="기술지원 링크|제품 자료|지원 포털">
             <img class="nav-favicon" src="https://support.broadcom.com/o/ecx-standard-theme/images/favicon.ico" alt="">
             <span class="nav-label">Broadcom</span>
@@ -48,6 +48,7 @@ document.addEventListener("DOMContentLoaded", function () {
           <a href="https://etech-symantec.github.io/sysinfo" class="nav-btn" title="Sysinfo 분석" data-tip-description="ProxySG Sysinfo 정보를 확인하고 주요 설정을 분석" data-tip-features="설정 확인|시스템 정보|구성 분석"><span class="nav-icon">🧩</span><span class="nav-label">Sysinfo 분석</span></a>
           <a href="https://etech-symantec.github.io/mib" class="nav-btn" title="MIB" data-tip-description="SNMP MIB 관련 정보를 검색하고 확인" data-tip-features="SNMP MIB|항목 검색|OID 확인"><span class="nav-icon">🪬</span><span class="nav-label">MIB</span></a>
           <a href="https://etech-sym-archconfig.vercel.app/" class="nav-btn" title="Archive 편집" data-tip-description="아카이브 파일의 내용을 확인하고 편집" data-tip-features="파일 내용 확인|아카이브 편집|데이터 정리"><span class="nav-icon">✂️</span><span class="nav-label">Archive 편집</span></a>
+          <a href="https://etech-symantec.github.io/openssl" class="nav-btn" title="OpenSSL 인증서" data-tip-description="OpenSSL 인증서를 만들자" data-tip-features="OpenSSL|인증서|만들기"><span class="nav-icon">🪪</span><span class="nav-label">OpenSSL</span></a>
           <a href="https://etech-symantec.github.io/xml" class="nav-btn" title="XML 편집" data-tip-description="XML 데이터를 열어 구조를 확인하고 편집" data-tip-features="XML 구조|내용 편집|데이터 확인"><span class="nav-icon">🗂️</span><span class="nav-label">XML 편집</span></a>
           <a href="https://etech-symantec.github.io/isg" class="nav-btn" title="ISG 분석" data-tip-description="ISG 관련 장비 정보를 분석하는 도구" data-tip-features="장비 정보|ISG 분석|상태 파악"><span class="nav-icon">🔎</span><span class="nav-label">ISG 분석</span></a>
           <a href="https://etech-symantec.github.io/trace" class="nav-btn" data-new="true" title="Trace 분석" data-tip-description="ProxySG Trace 로그를 조회하고 정책·세션을 분석" data-tip-features="Trace 조회|정책 확인|세션 분석"><span class="nav-icon">📄</span><span class="nav-label">Trace 분석</span></a>
@@ -249,7 +250,7 @@ document.addEventListener("DOMContentLoaded", function () {
     { name: '업무 · 관리', tone: 'blue', titles: ['Broadcom', 'Case 관리', '유지보수'] },
     { name: 'SWG', tone: 'mint', titles: ['SWG 웹콘솔 가이드', 'SWG 모니터링', 'Edge Connector', 'CPL'] },
     { name: '분석 · 모니터', tone: 'violet', titles: ['Sysinfo 분석', 'ISG 분석', 'Trace 분석', 'pcap 분석', 'MIB', 'ELK 로그 설정'] },
-    { name: '유틸리티', tone: 'amber', titles: ['base64/OCR 변환기', 'Archive 편집', 'XML 편집', 'Sizing-SG 보기', '통합검색'] }
+    { name: '유틸리티', tone: 'amber', titles: ['OpenSSL 인증서', 'base64/OCR 변환기', 'Archive 편집', 'XML 편집', 'Sizing-SG 보기', '통합검색'] }
   ];
   if (navRoot) {
     const buttons = Array.from(navRoot.querySelectorAll(':scope > .nav-btn'));
