@@ -251,7 +251,7 @@ document.addEventListener("DOMContentLoaded", function () {
     { name: '업무 · 관리', tone: 'blue', titles: ['Broadcom', 'Case 관리', '유지보수'] },
     { name: 'SWG', tone: 'mint', titles: ['SWG 웹콘솔 가이드', 'SWG 모니터링', 'Edge Connector', 'CPL'] },
     { name: '분석 · 모니터', tone: 'violet', titles: ['Sysinfo 분석', 'ISG 분석', 'Trace 분석', 'pcap 분석', 'MIB', 'ELK 로그 설정'] },
-    { name: '유틸리티', tone: 'amber', titles: ['OpenSSL 인증서', 'base64/OCR 변환기', 'Archive 편집', 'XML 편집', 'Sizing-SG 보기', '통합검색', '릴리즈 노트'] }
+    { name: '유틸리티', tone: 'amber', titles: ['OpenSSL 인증서', 'base64/OCR 변환기', 'Archive 편집', 'XML 편집', 'Sizing-SG 보기', '통합검색', '릴리즈노트'] }
   ];
   if (navRoot) {
     const buttons = Array.from(navRoot.querySelectorAll(':scope > .nav-btn'));
