@@ -851,8 +851,11 @@
       "font-size:9px;letter-spacing:9px;white-space:nowrap;overflow:hidden;opacity:.4;pointer-events:none;z-index:0;}");
   }
   if (L.sweep) {
-    c.push(S + " .dashboard-header::before{content:\"\";position:absolute;inset:0 auto 0 -45%;width:40%;pointer-events:none;" +
-      "background:linear-gradient(100deg,transparent,rgba(255,235,160,.4),transparent);animation:hs-k-sweep 4.8s ease-in-out infinite;}");
+    // 배경 이미지만 이동: 의사 요소는 항상 헤더 내부에 있으므로 문서 스크롤 영역이 넓어지지 않습니다.
+    // 헤더 overflow:visible 은 버튼 호버 2배 확대를 위해 유지합니다.
+    c.push(S + " .dashboard-header::before{content:\"\";position:absolute;inset:0;width:100%;pointer-events:none;" +
+      "transform:none;background:linear-gradient(100deg,transparent,rgba(255,235,160,.4),transparent) no-repeat;" +
+      "background-size:40% 100%;background-position:-70% 0;animation:hs-k-sweep 4.8s ease-in-out infinite;}");
   }
 
   /* --- 로고 버튼 / 구분선 / 제목 --- */
@@ -979,7 +982,7 @@
     "@keyframes hs-k-flicker{0%,100%{filter:brightness(1)}25%{filter:brightness(1.5)}50%{filter:brightness(.8)}75%{filter:brightness(1.35)}}",
     "@keyframes hs-k-stamp{0%{scale:1.35;opacity:.5}60%{scale:.94;opacity:1}100%{scale:1}}",
     "@keyframes hs-k-flick{0%,100%{filter:none}46%{filter:none}48%{filter:brightness(.55)}50%{filter:brightness(1.5)}52%{filter:brightness(.7)}54%{filter:none}}",
-    "@keyframes hs-k-sweep{0%{transform:translateX(0)}60%,100%{transform:translateX(390%)}}",
+    "@keyframes hs-k-sweep{0%{background-position:-70% 0}60%,100%{background-position:170% 0}}",
     "@keyframes hs-k-csway{0%,100%{rotate:-1.6deg}50%{rotate:1.6deg}}",
     "@keyframes hs-k-cswing{0%,100%{rotate:-5deg}50%{rotate:5deg}}",
     "@keyframes hs-k-cpulse{0%,100%{scale:1}50%{scale:1.045}}",
