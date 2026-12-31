@@ -5,22 +5,6 @@ const cookie='__Host-etech_'+app;
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
 const json=(data,status=200,extra={})=>Response.json(data,{status,headers:{...headers,...extra}});
 const setCookie=token=>({'Set-Cookie':cookie+'='+token+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+(token?259200:0)});
-const form=`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>이테크시스템 · 계정 로그인</title>
-<style>*{box-sizing:border-box}body{margin:0;display:grid;place-items:center;min-height:100dvh;background:#eef3fa;color:#162c4a;font:15px system-ui}form{background:white;padding:36px;width:min(410px,92vw);box-shadow:0 16px 55px #14376117;border-radius:22px}b{color:#1861bf;letter-spacing:1px}input,select,button{padding:13px;border:1px solid #ccd7e5;border-radius:10px;font:inherit}input,select,button[type=submit]{width:100%;margin:7px 0 18px}div{position:relative}div button{position:absolute;right:6px;top:12px;padding:8px;background:white;border:none}input{padding-right:70px}button{cursor:pointer}button[type=submit]{background:#174fa8;color:white;font-weight:bold}p{color:#526783;margin:0;font-size:14px}</style>
-<form method="post"><b>ETECH SYSTEM · ${app.toUpperCase()}</b><h2>계정 로그인</h2>
-<label>사용자<select id="users" required></select></label>
-<label for="pw">비밀번호</label><div><input id="pw" type="password" autocomplete="current-password" required maxlength="512"><button type="button" id="show">보기</button></div>
-<button type="submit">로그인</button><p role="status">로그인 상태는 최대 72시간 유지됩니다.</p><p><a href="/_account/profile" target="_blank" rel="noopener">비밀번호 변경 · 계정 관리</a></p></form>
-<script>
-const form=document.querySelector('form'),statusEl=document.querySelector('p'),pw=document.querySelector('#pw'),users=document.querySelector('#users'),toggle=document.querySelector('#show');
-toggle.onclick=()=>{pw.type=pw.type==='password'?'text':'password';toggle.textContent=pw.type==='password'?'보기':'숨김'};
-fetch('/_account/list').then(r=>r.json()).then(d=>{if(!d.users)throw Error();for(const u of d.users)users.add(new Option(u.name,u.id));if(!users.length)statusEl.textContent='접근이 승인된 계정이 없습니다.'}).catch(()=>statusEl.textContent='계정 목록을 불러올 수 없습니다.');
-form.onsubmit=async e=>{e.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;
-try{const r=await fetch('/_account/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:users.value,password:pw.value})});
-if(r.ok){location.reload();return}statusEl.textContent=r.status===401?'계정과 비밀번호를 확인하세요.':r.status===429?'잠시 후 다시 시도하세요.':'인증 서버를 확인하세요.'}
-catch{statusEl.textContent='연결에 실패했습니다.'}finally{pw.value='';btn.disabled=false}};
-</script></html>`;
 export default async function middleware(req){
   const url=new URL(req.url), path=url.pathname;
   const endpoint=process.env.ETECH_AUTH_URL, key=process.env.ETECH_CLIENT_KEY;
@@ -40,6 +24,14 @@ export default async function middleware(req){
     return r.json();
   }
   try{
+    const verifierName='__Host-etech_proof';
+    const proof=req.headers.get('cookie')?.split(';').map(x=>x.trim()).find(x=>x.startsWith(verifierName+'='))?.slice(verifierName.length+1);
+    const redirect=(location,extra)=>new Response(null,{status:303,headers:{...headers,'Referrer-Policy':'no-referrer',Location:location,...extra}});
+    if(path==='/_account/callback'){
+      const result=proof&&await call('exchange',{flow:url.searchParams.get('flow'),code:url.searchParams.get('code'),verifier:proof,origin:url.origin});
+      if(!result?.token||new URL(result.path,url.origin).origin!==url.origin)return json({error:'인증 요청이 만료되었습니다. 서비스를 다시 열어 주세요.'},401);
+      return redirect(new URL(result.path,url.origin).href,setCookie(result.token));
+    }
     if(path==='/_account/list')return json(await call('list'));
     if(path==='/_account/login'||path==='/_account/logout'){
       if(req.method!=='POST'||req.headers.get('origin')!==url.origin)return json({},403);
@@ -55,7 +47,12 @@ export default async function middleware(req){
     const user=token&&await call('check',{token});
     if(!user?.ok){
       if(req.method!=='GET'||path.startsWith('/api/')||!req.headers.get('accept')?.includes('text/html'))return json({error:'로그인이 필요합니다.'},401);
-      return new Response(form,{headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'"}});
+      const verifier=proof&&/^[0-9a-f]{64}$/.test(proof)?proof:Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,'0')).join('');
+      const result=await call('begin',{origin:url.origin,path:url.pathname+url.search,verifier});
+      if(!result?.flow)return json({error:'인증 서버 설정을 확인하세요.'},503);
+      const login=new URL('/sso.html',endpoint);
+      login.searchParams.set('flow',result.flow);
+      return redirect(login.href,{'Set-Cookie':verifierName+'='+verifier+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=660'});
     }
     if(path==='/_account/me')return json(user);
     if(path==='/_account/signout')return new Response('<form method="post" action="/_account/logout"><button>Logout</button></form>',{headers:{...headers,'Content-Type':'text/html'}});
