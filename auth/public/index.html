@@ -1,0 +1,16 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>이테크시스템 · 통합 계정 관리</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script>
+<header><strong>ETECH SYSTEM</strong> 통합 계정 관리<button id="exit" hidden>로그아웃</button></header>
+<main><p role="status" id="msg"></p>
+<section id="gate"><h1>계정 관리</h1>
+<form id="login"><label>이름<input name="username" autocomplete="username" required></label><label>현재 비밀번호<input type="password" name="password" autocomplete="current-password" required></label>
+<button class="primary">관리자 로그인</button><button type="submit" value="profile">내 비밀번호 변경</button></form>
+<details><summary>최초 설정 · MA 계정 이관</summary>
+<p>신뢰할 수 있는 MA data.json 백업을 선택하세요. 계정 필드만 전송합니다. 기존 MA 관리자 중 한 명을 통합 관리자로 지정합니다. 이관은 한 번만 가능합니다.</p>
+<form id="init"><input type="file" accept=".json" id="file" required><label>통합 관리자<select id="root" required></select></label><label>이관 키<input name="secret" type="password" autocomplete="off" required></label><button>계정 이관</button></form></details></section>
+<section id="self" hidden><h2>내 비밀번호 변경</h2><form id="change"><label>새 비밀번호<input name="password" type="password" autocomplete="new-password" minlength="12" required></label><label>비밀번호 확인<input name="verify" type="password" autocomplete="new-password" required></label><button class="primary">변경 후 전체 로그아웃</button></form></section>
+<div id="board" hidden><div class="bar"><h1>사용자</h1><button id="refresh">새로고침</button><button id="add" class="primary">+ 계정 추가</button></div><div id="counts"></div>
+<section><div class="scroll"><table><thead><tr><th>이름</th><th>상태</th><th>허용 서비스</th><th>로그인 수</th><th>최근 로그인</th><th>세션</th><th>관리</th></tr></thead><tbody id="users"></tbody></table></div></section>
+<section><details><summary>서비스 등록</summary><p>앱 코드에 맞는 CLIENT_대문자코드 비밀키와 신규 서비스의 미들웨어를 별도 설정하세요.</p><form id="register"><input name="code" placeholder="앱 코드 (예: archive)" pattern="[a-z][a-z0-9_]{1,30}" required><input name="label" placeholder="서비스 이름" required><button>서비스 추가</button></form></details></section>
+<section><h2>최근 활동 100건</h2><div class="scroll"><table><thead><tr><th>일시 (한국)</th><th>대상</th><th>서비스</th><th>작업</th><th>처리자</th></tr></thead><tbody id="logs"></tbody></table></div></section></div>
+<dialog id="editor"><form id="edit"><h2>계정 설정</h2><label>이름<input name="username" required maxlength="100"></label><label>새 비밀번호<input name="password" type="password" minlength="12" placeholder="기존 계정은 비워 두면 유지" autocomplete="new-password"></label>
+<div id="roles"></div><h3>허용 서비스</h3><div id="apps"></div><p>기존 계정을 저장하면 해당 사용자의 모든 세션이 종료됩니다.</p><button class="primary">저장</button><button type="button" id="cancel">취소</button></form></dialog></main></html>
