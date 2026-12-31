@@ -8,7 +8,7 @@ async function call(action,data={}){
  if(!r.ok){if(r.status===401)reset();throw Error(v.error||'계정 또는 접근 권한을 확인하세요.')}
  return v;
 }
-function reset(){for(const k of ['exit','board','self'])$(k).hidden=true;$('gate').hidden=false;$('editor').close();$('users').replaceChildren();$('logs').replaceChildren();snapshot=null;selected=null;directory=[];$('init').reset();$('root').replaceChildren()}
+function reset(){clearTeam();for(const k of ['exit','board','self'])$(k).hidden=true;$('gate').hidden=false;$('editor').close();$('users').replaceChildren();$('logs').replaceChildren();snapshot=null;selected=null;directory=[];$('init').reset();$('root').replaceChildren()}
 $('file').onchange=safe(async()=>{
  directory=[];$('root').replaceChildren();
  const source=JSON.parse(await $('file').files[0].text());
@@ -80,3 +80,55 @@ $('edit').onsubmit=safe(async e=>{
 $('add').onclick=()=>edit(null);$('refresh').onclick=safe(refresh);$('cancel').onclick=()=>$('editor').close();
 $('register').onsubmit=safe(async e=>{const f=e.target.elements;await call('register',{id:f.code.value,name:f.label.value});e.target.reset();await refresh()});
 call('check').then(refresh).catch(()=>reset());
+
+let teamRow=null;
+function closeTeam(){
+ teamRow=null;$('teamForm').reset();$('teamForm').hidden=true;
+ $('teamTarget').replaceChildren();$('teamTitle').textContent='';
+}
+function clearTeam(){closeTeam();$('teamRows').replaceChildren();$('teamCount').textContent=''}
+$('teamSource').onchange=clearTeam;
+$('teamCancel').onclick=closeTeam;
+$('teamTarget').onchange=()=>{
+ const create=$('teamTarget').value===':new';
+ $('teamNew').hidden=!create;
+ for(const field of [$('teamPassword'),$('teamName')]){field.required=create;field.disabled=!create}
+ $('teamPassword').value='';
+};
+async function loadTeam(){
+ clearTeam();
+ const team=$('teamSource').value;
+ const {rows}=await call('teamList',{team});
+ if(!snapshot||team!==$('teamSource').value)return;
+ $('teamCount').textContent='총 '+rows.length+'명';
+ const known=new Set(rows.map(r=>r.uid).filter(Boolean));
+ for(const r of rows){
+   const account=snapshot.users.find(u=>u.id===r.uid);
+   const cell=row('teamRows',[r.name,r.login,r.role,r.uid?(account?.name||'연결 확인 필요'):'미연결']).insertCell();
+   if(r.uid){cell.textContent='연결됨';continue}
+   if(!['engineer','admin'].includes(r.role)){cell.textContent='승인 대기 또는 중지';continue}
+   button(cell,'가져오기',()=>{
+     closeTeam();teamRow={...r,team};
+     $('teamTitle').textContent=r.name+' · '+r.login+' ('+r.role+')';
+     const choices=$('teamTarget');choices.add(new Option('직접 선택하세요',''));
+     for(const u of snapshot.users.filter(u=>u.enabled&&!known.has(u.id))){
+       const opt=new Option(u.name+' · '+u.id,u.id);opt.dataset.rev=u.revision;choices.add(opt);
+     }
+     choices.add(new Option('새 통합 계정 만들기',':new'));
+     $('teamName').value=r.name;choices.onchange();
+     $('teamForm').hidden=false;choices.focus();
+   });
+ }
+}
+$('teamLoad').onclick=safe(loadTeam);
+$('teamForm').onsubmit=safe(async e=>{
+ const r=teamRow,choice=$('teamTarget').selectedOptions[0];
+ if(!r||!choice.value)return;
+ const create=choice.value===':new';
+ const dest=create?$('teamName').value.trim():choice.textContent;
+ if(!confirm(r.team+' / '+r.login+' ('+r.role+') 계정을 '+dest+'에 연결할까요? 기존 팀 권한이 부여됩니다.'))return;
+ const data={team:r.team,local:r.local,sourceName:r.name,login:r.login,role:r.role};
+ if(create)Object.assign(data,{name:dest,password:$('teamPassword').value});
+ else Object.assign(data,{id:choice.value,revision:Number(choice.dataset.rev)});
+ await call('teamImport',data);clearTeam();await refresh();await loadTeam();notify('팀 계정 연결 완료');
+});

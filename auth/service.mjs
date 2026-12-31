@@ -1,4 +1,4 @@
-import {randomBytes,randomUUID,createHash,timingSafeEqual,pbkdf2} from 'node:crypto';
+import {createHmac,randomBytes,randomUUID,createHash,timingSafeEqual,pbkdf2} from 'node:crypto';
 import {promisify} from 'node:util';
 const derive=promisify(pbkdf2);
 const digest=s=>createHash('sha256').update(s).digest('hex');
@@ -11,6 +11,7 @@ const schema=[
 "insert into et_apps(code,label) values ('paloalto','Palo Alto'),('cloudflare','Cloudflare') on conflict(code) do nothing",
 `create table if not exists et_users (id text primary key,name text unique not null,salt text not null,iterations int not null,hash text not null,
  admin boolean not null,ma_admin boolean not null,enabled boolean not null,apps text[] not null,revision int default 1 not null)`,
+'create table if not exists et_team_links (team text not null,local_id text not null,uid text references et_users(id) on delete cascade,primary key(team,local_id),unique(team,uid))',
 'create table if not exists et_sessions (sid text primary key,uid text references et_users(id) on delete cascade,app text not null,expires timestamptz not null)',
 'alter table et_sessions add column if not exists parent text references et_sessions(sid) on delete cascade',
 'create index if not exists et_sessions_parent on et_sessions(parent)',
@@ -161,7 +162,13 @@ export function createService(pool,env){
  const session=lock=>one('select u.* from et_users u join et_sessions s on u.id=s.uid where s.sid=$1 and s.app=$2 and s.expires>now()'+(lock?' for update of u':''),sid,app);
  const me=await session(false);
  if(!allowed(me,app))fail(401);
- if(action==='check')return profile(me);
+ if(action==='check'){
+   if(['paloalto','cloudflare'].includes(app)){
+     const link=await one('select local_id from et_team_links where team=$1 and uid=$2',app,me.id);
+     if(link)return {...profile(me),teamId:link.local_id};
+   }
+   return profile(me);
+ }
  if(action==='logout'){await query('delete from et_sessions where sid=(select coalesce(parent,sid) from et_sessions where sid=$1)',sid);return {ok:true}}
  if(!context.browser)fail(403);
  if(action==='password'){
@@ -174,6 +181,48 @@ export function createService(pool,env){
    });
  }
  if(app!=='admin'||!me.admin)fail(403);
+ if(action==='teamList'||action==='teamImport'){
+   const team=b.team;
+   requireOk(['paloalto','cloudflare'].includes(team));
+   const key=env['CLIENT_'+team.toUpperCase()];
+   if(!key||key.length<32)fail(503,'중앙 서버의 CLIENT_'+team.toUpperCase()+' 설정을 확인하세요.');
+   const origin=env['SSO_ORIGIN_'+team.toUpperCase()]||origins[team];
+   const time=Date.now();
+   const signature=createHmac('sha256',key).update('directory-v1:'+team+':'+time).digest('hex');
+   let list;
+   try{
+     const response=await fetch(new URL('/api',origin),{method:'POST',headers:{'Content-Type':'application/json','X-Etech-Directory':signature},body:JSON.stringify({action:'teamDirectory',time}),redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)});
+     if(response.ok)list=(await response.json()).data;
+   }catch{}
+   if(!Array.isArray(list))fail(503,'팀 서버의 배포 상태와 ETECH_CLIENT_KEY를 확인하세요.');
+   const mappings=await query('select local_id,uid from et_team_links where team=$1',team);
+   const mapped=new Map(mappings.map(x=>[x.local_id,x.uid]));
+   if(action==='teamList')return {rows:list.map(r=>({local:r.id,login:r.login_id,name:r.name,role:r.role,uid:r.etech_uid||mapped.get(r.id)||null}))};
+   const source=list.find(r=>r.id===b.local);
+   requireOk(source&&source.login_id===b.login&&source.name===b.sourceName&&source.role===b.role&&['admin','engineer'].includes(source.role),'원본 계정의 상태가 변경되었습니다. 다시 조회하세요.');
+   requireOk(!source.etech_uid&&!mapped.has(source.id),'이미 연결된 계정입니다.');
+   const fields=id?null:await fresh(password);
+   return tx(async()=>{
+     await query('select id from et_meta where id=1 for update');
+     const actor=await session(true);
+     if(!allowed(actor,'admin'))fail(403);
+     const uid=id||randomUUID();
+     if(id){
+       const u=await one('select * from et_users where id=$1 for update',id);
+       requireOk(u?.enabled&&u.revision===b.revision,'대상 계정을 다시 확인하세요.');
+       requireOk(!list.some(r=>r.etech_uid===id),'이 사용자는 해당 팀에 이미 연결되었습니다.');
+       await query('update et_users set apps=$1,revision=revision+1 where id=$2',Array.from(new Set([...u.apps,team])),id);
+     }else{
+       const name=String(b.name||'').trim();
+       requireOk(name.length>0&&name.length<=100&&!/[<>]/.test(name));
+       await query('insert into et_users(id,name,salt,iterations,hash,admin,ma_admin,enabled,apps) values($1,$2,$3,$4,$5,false,false,true,$6)',uid,name,...fields,[team]);
+     }
+     await query('insert into et_team_links(team,local_id,uid) values($1,$2,$3)',team,source.id,uid);
+     if(id)await query('delete from et_sessions where uid=$1 and app<>$2',uid,'admin');
+     await log({id:uid,name:source.name},team+' 계정 이관 · '+source.login_id,actor.name);
+     return {ok:true};
+   });
+ }
  if(action==='dashboard')return {me:me.id,apps:await query('select * from et_apps order by code'),
  users:await query(`select id,name,admin,ma_admin,enabled,apps,revision,requested_app,
  (select count(*) from et_log where uid=id and event='login') as visits,
