@@ -118,13 +118,6 @@ function renderCommonHeader(){
       const CALENDAR_URL = 'https://etech-calendar.vercel.app/';
       const openInNewTab = (url) => {
         brandPopup.querySelector('[data-shortcut-link]')?.remove();
-        // A noopener open returns null even on success. Detach before navigation.
-        const tab=window.open('about:blank','_blank');
-        if(tab&&!tab.closed){
-          tab.opener=null;
-          tab.location.replace(url);
-          return;
-        }
         const link=document.createElement('a');
         link.dataset.shortcutLink='1';
         link.href=url;
@@ -133,7 +126,9 @@ function renderCommonHeader(){
         link.textContent=url===ADMIN_URL?'SSE 페이지 열기 ↗':'캘린더 열기 ↗';
         link.style.cssText='display:block;grid-column:1/-1;text-align:center;padding:10px;background:white;color:#164f94;text-decoration:underline';
         brandPopup.append(link);
-        link.focus();
+        // Use native link navigation even if a host page shadows window.open.
+        link.click();
+        if(document.hasFocus())link.focus();
       };
       let adminKeyBuf = '';
       let adminKeyTimer = null;
@@ -780,7 +775,13 @@ document.addEventListener('pointerdown',e=>{
 });
 
 /* 팝업이 열린 상태의 키보드: Esc / "sse"(admin) / "1"(캘린더) / Tab 포커스 순환 */
-const openNewTab=url=>window.open(url,'_blank','noopener');
+const openNewTab=url=>{
+  const link=document.createElement('a');
+  link.href=url;
+  link.target='_blank';
+  link.rel='noopener noreferrer';
+  link.click();
+};
 let keyBuf='';
 let keyTimer=null;
 document.addEventListener('keydown',e=>{
