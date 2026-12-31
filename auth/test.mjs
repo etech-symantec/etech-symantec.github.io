@@ -35,6 +35,38 @@ for(const code of ['ma','case','elk','jandi']){
  await app(code,'logout',{token});
  await error(app(code,'check',{token}),401);
 }
+const domains={ma:'etech-sym-ma',case:'etech-sym-case',elk:'etech-elk',jandi:'jandi-search'};
+const verifier='a'.repeat(64),browser={browser:true};
+async function start(code){
+ const origin='https://'+domains[code]+'.vercel.app';
+ const {flow}=await app(code,'begin',{verifier,origin,path:'/page?q=1'});
+ return {flow,origin,verifier};
+}
+const check=f=>run({action:'ssoCheck',flow:f.flow},browser);
+const consume=(f,r)=>({...f,code:new URL(r.redirect).searchParams.get('code')});
+await error(app('ma','begin',{origin:'https://other.example',path:'/',verifier}),403);
+const m=await start('ma');
+const sign=await run({action:'ssoLogin',id:'u2',password,flow:m.flow},browser);
+browser.cookie=sign.token;
+const grant=consume(m,sign);
+await error(app('ma','exchange',{...grant,verifier:'b'.repeat(64)}),401);
+await error(app('case','exchange',grant),401);
+const maSession=await app('ma','exchange',grant);
+await error(app('ma','exchange',grant),401);
+const sessions={ma:maSession};
+for(const code of ['case','elk','jandi']){
+ const f=await start(code);
+ sessions[code]=await app(code,'exchange',consume(f,await check(f)));
+ assert.equal(sessions[code].path,'/page?q=1');
+ assert.equal((await app(code,'check',sessions[code])).id,'u2');
+}
+await app('elk','logout',sessions.elk);
+for(const code in sessions)await error(app(code,'check',sessions[code]),401);
+assert.ok((await check(await start('ma'))).users);
+const limited=await start('ma');
+browser.cookie=(await run({action:'ssoLogin',id:'u1',password,flow:limited.flow},browser)).token;
+assert.equal((await check(await start('case'))).denied,true);
+console.log('PASS cross-domain SSO, proof, replay, access denial and logout');
 const login=async()=>app('case','login',{id:'u2',password});
 const a=await login();
 await op('revoke',await target('u2'));

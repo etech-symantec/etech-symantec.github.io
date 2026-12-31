@@ -9,14 +9,15 @@ export default async function handler(req,res){
  if(!/^application\/json\b/i.test(req.headers['content-type']||''))return reject(415);
  const b=req.body||{};
  const browser=!req.headers.authorization;
- const name=b.app==='profile'?'__Host-etech_profile':'__Host-etech_admin';
+ const sso=['ssoCheck','ssoLogin'].includes(b.action);
+ const name=sso?'__Host-etech_sso':b.app==='profile'?'__Host-etech_profile':'__Host-etech_admin';
  if(browser&&req.headers.origin!=='https://'+req.headers.host)return reject(403);
  const cookie=req.headers.cookie?.split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='))?.slice(name.length+1);
  try{
    run??=createService(new pg.Pool({connectionString:process.env.DATABASE_URL,max:3,idleTimeoutMillis:10000,connectionTimeoutMillis:8000}),process.env);
    const result=await run(b,{browser,cookie,key:req.headers.authorization?.match(/^Bearer (.+)$/)?.[1]});
-   if(browser&&['login','logout','password'].includes(b.action)){
-     res.setHeader('Set-Cookie',name+'='+(result.token||'')+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+(result.token?3600:0));
+   if(browser&&['login','logout','password','ssoLogin'].includes(b.action)){
+     res.setHeader('Set-Cookie',name+'='+(result.token||'')+'; Path=/; HttpOnly; Secure; SameSite='+ (sso?'Lax':'Strict') +'; Max-Age='+(result.token?(sso?259200:3600):0));
      delete result.token;
    }
    return res.json(result);

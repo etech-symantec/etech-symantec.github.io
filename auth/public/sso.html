@@ -1,0 +1,8 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>이테크시스템 · 계정 로그인</title>
+<link rel="stylesheet" href="/sso.css"><meta name="referrer" content="no-referrer"><script defer src="/sso.js"></script><body><p id="pending">로그인 상태를 확인하고 있습니다.</p>
+<form method="post" hidden><b>ETECH SYSTEM · SSO</b><h2>계정 로그인</h2>
+<label>사용자<select id="users" required></select></label>
+<label for="pw">비밀번호</label><div><input id="pw" type="password" autocomplete="current-password" required maxlength="512"><button type="button" id="show">보기</button></div>
+<button type="submit">로그인</button><p role="status">로그인 상태는 최대 72시간 유지됩니다.</p><p><a href="/admin" target="_blank" rel="noopener">비밀번호 변경 · 계정 관리</a></p></form>
+</body></html>

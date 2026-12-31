@@ -11,6 +11,10 @@ const schema=[
 `create table if not exists et_users (id text primary key,name text unique not null,salt text not null,iterations int not null,hash text not null,
  admin boolean not null,ma_admin boolean not null,enabled boolean not null,apps text[] not null,revision int default 1 not null)`,
 'create table if not exists et_sessions (sid text primary key,uid text references et_users(id) on delete cascade,app text not null,expires timestamptz not null)',
+'alter table et_sessions add column if not exists parent text references et_sessions(sid) on delete cascade',
+'create index if not exists et_sessions_parent on et_sessions(parent)',
+'create table if not exists et_flows (flow text primary key,app text not null,origin text not null,path text not null,proof text not null,expires timestamptz not null,code text,parent text references et_sessions(sid) on delete cascade)',
+'create index if not exists et_flows_expiry on et_flows(expires)',
 'create index if not exists et_sessions_uid on et_sessions(uid)',
 'create table if not exists et_log (uid text, username text, app text, event text, actor text, at timestamptz default now())',
 'create index if not exists et_log_uid on et_log(uid,at)',
@@ -31,7 +35,7 @@ export function createService(pool,env){
  const one=async(...args)=>(await query(...args))[0];
  const log=(u,event,actor=null)=>query('insert into et_log(uid,username,app,event,actor) values($1,$2,$3,$4,$5)',u.id,u.name,app,event,actor);
  const {action,id,password}=b;
- const app=context.browser?(b.app==='profile'?'profile':'admin'):b.app;
+ let app=context.browser?(b.app==='profile'?'profile':'admin'):b.app;
  async function tx(fn){
    await query('begin');
    try{const value=await fn();await query('commit');return value}
@@ -39,7 +43,7 @@ export function createService(pool,env){
  }
  try{
  if(!context.browser){
-   if(!/^[a-z][a-z0-9_]{1,30}$/.test(app)||['admin','profile'].includes(app))fail(401);
+   if(!/^[a-z][a-z0-9_]{1,30}$/.test(app)||['admin','profile','sso'].includes(app))fail(401);
    const key=env['CLIENT_'+app.toUpperCase()];
    if(!key||key.length<32||!equal(context.key,key))fail(401);
  }
@@ -63,10 +67,54 @@ export function createService(pool,env){
  }
  if(!await one('select id from et_meta where id=1'))fail(503,'최초 이관이 필요합니다.');
  if(!context.browser&&!await one('select code from et_apps where code=$1',app))fail(403);
+ // The app keeps the verifier in a host-only cookie. Only its digest is stored.
+ const origins={ma:'https://etech-sym-ma.vercel.app',case:'https://etech-sym-case.vercel.app',elk:'https://etech-elk.vercel.app',jandi:'https://jandi-search.vercel.app'};
+ const valid=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
+ const random=()=>randomBytes(32).toString('hex');
+ if(!context.browser&&action==='begin'){
+   const origin=env['SSO_ORIGIN_'+app.toUpperCase()]||origins[app];
+   if(!origin||b.origin!==origin||!origin.startsWith('https://'))fail(403);
+   requireOk(valid(b.verifier)&&typeof b.path==='string'&&b.path.length<8192&&b.path.startsWith('/')&&new URL(b.path,origin).origin===origin);
+   const flow=random();
+   await query('delete from et_flows where expires<=now()');
+   await query("insert into et_flows(flow,app,origin,path,proof,expires) values($1,$2,$3,$4,$5,now()+interval '10 minutes')",flow,app,origin,b.path,digest(b.verifier));
+   return {flow};
+ }
+ if(!context.browser&&action==='exchange'){
+   if(!valid(b.code)||!valid(b.verifier)||!valid(b.flow))fail(401);
+   return tx(async()=>{
+     const f=await one('delete from et_flows where flow=$1 and code=$2 and proof=$3 and app=$4 and origin=$5 and expires>now() returning *',b.flow,digest(b.code),digest(b.verifier),app,b.origin);
+     if(!f)fail(401);
+     const root=await one("select u.*,s.expires from et_sessions s join et_users u on u.id=s.uid where s.sid=$1 and s.app='sso' and s.expires>now() for share of s",f.parent);
+     if(!allowed(root,app))fail(401);
+     const token=random();
+     await query('insert into et_sessions(sid,uid,app,expires,parent) values($1,$2,$3,$4,$5)',digest(token),root.id,app,root.expires,f.parent);
+     await log(root,'login');
+     return {token,path:f.path};
+   });
+ }
+ let flow;
+ const issue=async(parent,token)=>{
+   const code=random();
+   if(!await one("update et_flows set code=$1,parent=$2,expires=now()+interval '60 seconds' where flow=$3 and code is null and expires>now() returning flow",digest(code),parent,flow.flow))fail(409,'인증 요청이 만료되었습니다.');
+   return {token,redirect:flow.origin+'/_account/callback?flow='+flow.flow+'&code='+code};
+ };
+ if(context.browser&&['ssoCheck','ssoLogin'].includes(action)){
+   if(!valid(b.flow))fail(400);
+   flow=await one('select * from et_flows where flow=$1 and code is null and expires>now()',b.flow);
+   if(!flow)fail(409,'요청이 만료되었습니다. 서비스에서 다시 접속하세요.');
+   app=flow.app;
+   if(action==='ssoCheck'){
+     const parent=digest(context.cookie||'');
+     const user=await one("select u.* from et_sessions s join et_users u on u.id=s.uid where s.sid=$1 and s.app='sso' and s.expires>now()",parent);
+     if(allowed(user,app))return issue(parent);
+     return {app,denied:!!user,users:await query('select id,name from et_users where enabled and $1=any(apps) order by name',app)};
+   }
+ }
  if(action==='list'&&!context.browser)return {users:await query('select id,name from et_users where enabled and $1=any(apps) order by name',app)};
- if(action==='login'){
+ if(action==='login'||flow){
    requireOk(typeof password==='string'&&password.length>0&&password.length<=512&&typeof id==='string');
-   const u=await one(context.browser?'select * from et_users where name=$1':'select * from et_users where id=$1',id);
+   const u=await one(context.browser&&!flow?'select * from et_users where name=$1':'select * from et_users where id=$1',id);
    if(!allowed(u,app))fail(401);
    const rate=await one(`insert into et_limit values($1,1,now()+interval '5 minutes') on conflict(uid) do update set
  attempts=case when et_limit.until_at<=now() then 1 else et_limit.attempts+1 end,
@@ -80,7 +128,12 @@ export function createService(pool,env){
      const token=randomBytes(32).toString('hex');
      await query('delete from et_limit where uid=$1',u.id);
      await query('delete from et_sessions where expires<=now()');
-     await query("insert into et_sessions values($1,$2,$3,now()+$4::int*interval '1 hour')",digest(token),u.id,app,context.browser?1:72);
+     if(flow){
+       await query("delete from et_sessions where sid=$1 and app='sso'",digest(context.cookie||''));
+       await query("insert into et_sessions(sid,uid,app,expires) values($1,$2,'sso',now()+interval '72 hours')",digest(token),u.id);
+       return issue(digest(token),token);
+     }
+     await query("insert into et_sessions(sid,uid,app,expires) values($1,$2,$3,now()+$4::int*interval '1 hour')",digest(token),u.id,app,context.browser?1:72);
      await log(u,'login');
      return {...profile(u),token};
    });
@@ -90,7 +143,7 @@ export function createService(pool,env){
  const me=await session(false);
  if(!allowed(me,app))fail(401);
  if(action==='check')return profile(me);
- if(action==='logout'){await query('delete from et_sessions where sid=$1',sid);return {ok:true}}
+ if(action==='logout'){await query('delete from et_sessions where sid=(select coalesce(parent,sid) from et_sessions where sid=$1)',sid);return {ok:true}}
  if(!context.browser)fail(403);
  if(action==='password'){
    const fields=await fresh(password);
@@ -106,14 +159,14 @@ export function createService(pool,env){
  users:await query(`select id,name,admin,ma_admin,enabled,apps,revision,
  (select count(*) from et_log where uid=id and event='login') as visits,
  (select max(at) from et_log where uid=id and event='login') as last_login,
- (select count(*) from et_sessions where uid=id and expires>now()) as sessions from et_users order by name`),
+ (select count(*) from et_sessions where uid=id and app<>'sso' and expires>now()) as sessions from et_users order by name`),
  logs:await query('select * from et_log order by at desc limit 100')};
  return tx(async()=>{
    await query('select id from et_meta where id=1 for update');
    const actor=await session(true);
    if(!allowed(actor,'admin'))fail(403);
    if(action==='register'){
-     requireOk(typeof id==='string'&&/^[a-z][a-z0-9_]{1,30}$/.test(id)&&!['admin','profile'].includes(id)&&typeof b.name==='string'&&b.name.trim()&&b.name.length<=60);
+     requireOk(typeof id==='string'&&/^[a-z][a-z0-9_]{1,30}$/.test(id)&&!['admin','profile','sso'].includes(id)&&typeof b.name==='string'&&b.name.trim()&&b.name.length<=60);
      await query('insert into et_apps values($1,$2)',id,b.name.trim());await log(actor,'register '+id,actor.name);return {ok:true};
    }
    const old=id?await one('select * from et_users where id=$1 for update',id):null;
