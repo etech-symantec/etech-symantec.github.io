@@ -107,8 +107,17 @@ assert.ok((await run(signIn,browser)).redirect);
 await op('delete',await target(pendingUser.id));
 console.log('PASS signup, duplicate, access denial and approval');
 const originalFetch=global.fetch;
+let attempts=0;
 const teamEntry={id:'team01',name:'원본',login_id:'owner',role:'admin',etech_uid:null};
 global.fetch=async (url,options)=>{
+ const body=JSON.parse(options.body);
+ if(body.action==='verifyTeamImport'){
+   attempts++;
+   assert.ok(options.headers['X-Etech-Import']);
+   assert.equal(body.local,'team01');
+   if(body.password!=='original-team-password')return Response.json({},{status:401});
+   return Response.json({data:{verified:true,local:body.local,uid:body.uid}});
+ }
  assert.ok(options.headers['X-Etech-Directory']);
  return Response.json({data:[teamEntry]});
 };
@@ -116,15 +125,22 @@ const source={team:'paloalto',local:'team01',login:'owner',sourceName:'원본',r
 assert.equal((await op('teamList',source)).rows[0].login,'owner');
 await error(op('teamImport',{...source,team:'ma'}),400);
 await error(op('teamImport',{...source,role:'engineer'}),400);
-await op('teamImport',{...source,name:'이관테스트',password:'new-test-password'});
+await op('teamImport',{...source,name:'이관테스트'});
 await error(op('teamImport',{...source,name:'반복',password:'new-test-password'}),400);
 const migrated=(await dash()).users.find(u=>u.name==='이관테스트');
 assert.equal(migrated.admin,false);
 assert.deepEqual(migrated.apps,['paloalto']);
-const localSession=await app('paloalto','login',{id:migrated.id,password:'new-test-password'});
+assert.equal(migrated.password_source,'paloalto');
+await error(app('paloalto','login',{id:migrated.id,password:'invalid'}),401);
+assert.equal((await target(migrated.id)).password_source,'paloalto');
+const localSession=await app('paloalto','login',{id:migrated.id,password:'original-team-password'});
+assert.equal((await target(migrated.id)).password_source,null);
+assert.equal(attempts,2);
 assert.equal((await app('paloalto','check',localSession)).teamId,'team01');
-await op('teamImport',{...source,team:'cloudflare',id:migrated.id,revision:migrated.revision});
-const otherSession=await app('cloudflare','login',{id:migrated.id,password:'new-test-password'});
+await op('teamImport',{...source,team:'cloudflare',id:migrated.id,revision:(await target(migrated.id)).revision});
+global.fetch=originalFetch;
+const otherSession=await app('cloudflare','login',{id:migrated.id,password:'original-team-password'});
+assert.equal(attempts,2);
 assert.equal((await app('cloudflare','check',otherSession)).teamId,'team01');
 assert.equal((await dash()).users.filter(u=>u.name==='이관테스트').length,1);
 global.fetch=originalFetch;

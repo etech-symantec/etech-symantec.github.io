@@ -18,6 +18,7 @@ const schema=[
 'create table if not exists et_flows (flow text primary key,app text not null,origin text not null,path text not null,proof text not null,expires timestamptz not null,code text,parent text references et_sessions(sid) on delete cascade)',
 'alter table et_flows add column if not exists requested boolean not null default false',
 'alter table et_users add column if not exists requested_app text',
+'alter table et_users add column if not exists password_source text',
 'create index if not exists et_flows_expiry on et_flows(expires)',
 'create index if not exists et_sessions_uid on et_sessions(uid)',
 'create table if not exists et_log (uid text, username text, app text, event text, actor text, at timestamptz default now())',
@@ -140,11 +141,35 @@ export function createService(pool,env){
  attempts=case when et_limit.until_at<=now() then 1 else et_limit.attempts+1 end,
  until_at=case when et_limit.until_at<=now() then now()+interval '5 minutes' else et_limit.until_at end returning attempts`,u.id);
    if(rate.attempts>10)fail(429,'5분 후 다시 시도하세요.');
-   const hash=(await derive(password,Buffer.from(u.salt,'base64'),u.iterations,32,'sha256')).toString('base64');
-   if(!equal(hash,u.hash)){await log(u,'failure');fail(401)}
+   let upgraded;
+   if(u.password_source){
+     const team=u.password_source;
+     if(!['paloalto','cloudflare'].includes(team)||!u.apps.includes(team))fail(401);
+     const link=await one('select local_id from et_team_links where team=$1 and uid=$2',team,u.id);
+     const key=env['CLIENT_'+team.toUpperCase()];
+     const origin=env['SSO_ORIGIN_'+team.toUpperCase()]||origins[team];
+     if(!link||!key||key.length<32||!origin.startsWith('https://')||new URL(origin).origin!==origin)fail(503,'원본 팀 인증 설정을 확인하세요.');
+     const local=link.local_id,uid=u.id,time=Date.now();
+     const signature=createHmac('sha256',key).update(JSON.stringify(['team-import-v1',team,time,local,uid,password])).digest('hex');
+     const response=await fetch(new URL('/api',origin),{method:'POST',headers:{'Content-Type':'application/json','X-Etech-Import':signature},body:JSON.stringify({action:'verifyTeamImport',time,local,uid,password}),redirect:'error',cache:'no-store',signal:AbortSignal.timeout(8000)});
+     if(response.status===401){await log(u,'failure');fail(401)}
+     if(response.status===409)fail(409,'원본 팀의 임시 비밀번호 변경 또는 계정 연결 상태를 확인하세요.');
+     if(!response.ok)fail(503,'원본 팀 인증 서버를 확인하세요.');
+     const {data}=await response.json();
+     if(!data?.verified||data.uid!==uid||data.local!==local)fail(401);
+     const salt=randomBytes(16);
+     upgraded=[salt.toString('base64'),600000,(await derive(password,salt,600000,32,'sha256')).toString('base64')];
+   }else{
+     const hash=(await derive(password,Buffer.from(u.salt,'base64'),u.iterations,32,'sha256')).toString('base64');
+     if(!equal(hash,u.hash)){await log(u,'failure');fail(401)}
+   }
    return tx(async()=>{
      const current=await one('select * from et_users where id=$1 for update',u.id);
      if(!allowed(current,app)||current.revision!==u.revision)fail(401);
+     if(upgraded){
+       await query('update et_users set salt=$1,iterations=$2,hash=$3,password_source=null,revision=revision+1 where id=$4',...upgraded,u.id);
+       await log(u,'팀 비밀번호 전환 완료');
+     }
      const token=randomBytes(32).toString('hex');
      await query('delete from et_limit where uid=$1',u.id);
      await query('delete from et_sessions where expires<=now()');
@@ -176,7 +201,7 @@ export function createService(pool,env){
    return tx(async()=>{
      const u=await session(true);
      if(!allowed(u,app)||u.revision!==me.revision)fail(401);
-     await query('update et_users set salt=$1,iterations=$2,hash=$3,revision=revision+1 where id=$4',...fields,u.id);
+     await query('update et_users set salt=$1,iterations=$2,hash=$3,password_source=null,revision=revision+1 where id=$4',...fields,u.id);
      await query('delete from et_sessions where uid=$1',u.id);await log(u,'password',u.name);return {ok:true};
    });
  }
@@ -201,7 +226,7 @@ export function createService(pool,env){
    const source=list.find(r=>r.id===b.local);
    requireOk(source&&source.login_id===b.login&&source.name===b.sourceName&&source.role===b.role&&['admin','engineer'].includes(source.role),'원본 계정의 상태가 변경되었습니다. 다시 조회하세요.');
    requireOk(!source.etech_uid&&!mapped.has(source.id),'이미 연결된 계정입니다.');
-   const fields=id?null:await fresh(password);
+   // No usable local verifier until the original service confirms the first login.
    return tx(async()=>{
      await query('select id from et_meta where id=1 for update');
      const actor=await session(true);
@@ -215,7 +240,7 @@ export function createService(pool,env){
      }else{
        const name=String(b.name||'').trim();
        requireOk(name.length>0&&name.length<=100&&!/[<>]/.test(name));
-       await query('insert into et_users(id,name,salt,iterations,hash,admin,ma_admin,enabled,apps) values($1,$2,$3,$4,$5,false,false,true,$6)',uid,name,...fields,[team]);
+       await query("insert into et_users(id,name,salt,iterations,hash,admin,ma_admin,enabled,apps,password_source) values($1,$2,'',600000,'',false,false,true,$3,$4)",uid,name,[team],team);
      }
      await query('insert into et_team_links(team,local_id,uid) values($1,$2,$3)',team,source.id,uid);
      if(id)await query('delete from et_sessions where uid=$1 and app<>$2',uid,'admin');
@@ -224,7 +249,7 @@ export function createService(pool,env){
    });
  }
  if(action==='dashboard')return {me:me.id,apps:await query('select * from et_apps order by code'),
- users:await query(`select id,name,admin,ma_admin,enabled,apps,revision,requested_app,
+ users:await query(`select id,name,admin,ma_admin,enabled,apps,revision,requested_app,password_source,
  (select count(*) from et_log where uid=id and event='login') as visits,
  (select max(at) from et_log where uid=id and event='login') as last_login,
  (select count(*) from et_sessions where uid=id and app<>'sso' and expires>now()) as sessions from et_users order by name`),
@@ -248,6 +273,7 @@ export function createService(pool,env){
      const uid=old?.id||randomUUID();
      await query(`insert into et_users(id,name,salt,iterations,hash,admin,ma_admin,enabled,apps) values($1,$2,$3,$4,$5,$6,$7,$8,$9)
  on conflict(id) do update set name=$2,salt=$3,iterations=$4,hash=$5,admin=$6,ma_admin=$7,enabled=$8,apps=$9,requested_app=case when $8 then null else et_users.requested_app end,revision=et_users.revision+1`,uid,b.name.trim(),...fields,b.admin,b.ma_admin,b.enabled,b.apps);
+     if(old&&password)await query('update et_users set password_source=null where id=$1',uid);
      await log({id:uid,name:b.name},old?(password?'reset':'edit'):'create',actor.name);
    }else if(old&&['delete','revoke'].includes(action)){
      if(action==='delete')await query('delete from et_users where id=$1',id);

@@ -48,7 +48,7 @@ async function refresh(){
  $('users').replaceChildren();$('logs').replaceChildren();
  $('counts').textContent='전체 '+users.length+'명　 활성 '+users.filter(u=>u.enabled).length+'명　 연결 세션 '+users.reduce((n,u)=>n+Number(u.sessions),0)+'개';
  for(const u of users){
-   const cell=row('users',[u.name+(u.admin?' · 관리자':''),u.requested_app?'승인 대기 · '+u.requested_app.toUpperCase():u.enabled?'활성':'중지',apps.filter(a=>u.apps.includes(a.code)).map(a=>a.label).join(', '),u.visits,time(u.last_login),u.sessions]).insertCell();
+   const cell=row('users',[u.name+(u.admin?' · 관리자':''),u.requested_app?'승인 대기 · '+u.requested_app.toUpperCase():u.enabled?(u.password_source?'첫 로그인 대기 · '+u.password_source:'활성'):'중지',apps.filter(a=>u.apps.includes(a.code)).map(a=>a.label).join(', '),u.visits,time(u.last_login),u.sessions]).insertCell();
    button(cell,u.requested_app?'승인 검토':'수정',()=>edit(u));
    for(const [action,label] of [['revoke','강제 로그아웃'],['delete','삭제']])button(cell,label,async()=>{
      if(!confirm(u.name+' 계정을 '+label+' 처리할까요?'))return;
@@ -92,8 +92,7 @@ $('teamCancel').onclick=closeTeam;
 $('teamTarget').onchange=()=>{
  const create=$('teamTarget').value===':new';
  $('teamNew').hidden=!create;
- for(const field of [$('teamPassword'),$('teamName')]){field.required=create;field.disabled=!create}
- $('teamPassword').value='';
+ $('teamName').required=create;$('teamName').disabled=!create;
 };
 async function loadTeam(){
  clearTeam();
@@ -114,7 +113,7 @@ async function loadTeam(){
      for(const u of snapshot.users.filter(u=>u.enabled&&!known.has(u.id))){
        const opt=new Option(u.name+' · '+u.id,u.id);opt.dataset.rev=u.revision;choices.add(opt);
      }
-     choices.add(new Option('새 통합 계정 만들기',':new'));
+     choices.add(new Option('새 통합 계정 만들기 · 팀 비밀번호 유지',':new'));
      $('teamName').value=r.name;choices.onchange();
      $('teamForm').hidden=false;choices.focus();
    });
@@ -128,7 +127,7 @@ $('teamForm').onsubmit=safe(async e=>{
  const dest=create?$('teamName').value.trim():choice.textContent;
  if(!confirm(r.team+' / '+r.login+' ('+r.role+') 계정을 '+dest+'에 연결할까요? 기존 팀 권한이 부여됩니다.'))return;
  const data={team:r.team,local:r.local,sourceName:r.name,login:r.login,role:r.role};
- if(create)Object.assign(data,{name:dest,password:$('teamPassword').value});
+ if(create)data.name=dest;
  else Object.assign(data,{id:choice.value,revision:Number(choice.dataset.rev)});
  await call('teamImport',data);clearTeam();await refresh();await loadTeam();notify('팀 계정 연결 완료');
 });
