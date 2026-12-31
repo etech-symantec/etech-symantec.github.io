@@ -64,3 +64,17 @@ html[data-holiday-skin] body.sso-page{background:var(--hs-bg)!important;backgrou
  .sso-page .pa-header-actions,.sso-page .pa-header-nav{width:100%;flex-wrap:wrap;justify-content:flex-start}
  .sso-page .pa-header-wrap #hs-default-theme{top:calc(100% + 8px)}
 }
+
+body.sso-page[data-login-app="paloalto"]{
+ --login-tint:#fff0e9;
+ --login-glow:rgba(250,88,45,.17);
+}
+body.sso-page[data-login-app="cloudflare"]{
+ --login-tint:#fff3e4;
+ --login-glow:rgba(246,130,31,.20);
+}
+html body.sso-page:is([data-login-app="paloalto"],[data-login-app="cloudflare"]){
+ background:radial-gradient(ellipse at 12% 0%,var(--login-glow),transparent 58%),
+            linear-gradient(150deg,#faf8f6,var(--login-tint) 48%,#f8f7f5) !important;
+ color:#25292d;
+}

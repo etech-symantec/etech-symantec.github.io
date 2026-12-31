@@ -27,6 +27,7 @@ $('add').onclick=()=>mode(true);
 $('back').onclick=()=>mode(false);
 send('ssoCheck').then(data=>{
  if(!data)return;
+ document.body.dataset.loginApp = data.app;
  renderLoginHeader(data.app);
  for(const tag of $('targets').children)if(tag.dataset.app===data.app)tag.setAttribute('aria-current','page');
  const remembered=lastUser();
