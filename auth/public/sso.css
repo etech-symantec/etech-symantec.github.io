@@ -1,1 +1,27 @@
-*{box-sizing:border-box}body{margin:0;display:grid;place-items:center;min-height:100dvh;background:#eef3fa;color:#162c4a;font:15px system-ui}form{background:white;padding:36px;width:min(410px,92vw);box-shadow:0 16px 55px #14376117;border-radius:22px}b{color:#1861bf;letter-spacing:1px}input,select,button{padding:13px;border:1px solid #ccd7e5;border-radius:10px;font:inherit}input,select,button[type=submit]{width:100%;margin:7px 0 18px}div{position:relative}div button{position:absolute;right:6px;top:12px;padding:8px;background:white;border:none}input{padding-right:70px}button{cursor:pointer}button[type=submit]{background:#174fa8;color:white;font-weight:bold}p{color:#526783;margin:0;font-size:14px}
+body.sso-page{min-height:100dvh;display:flex;flex-direction:column;padding:0 16px!important}
+.sso-page .header-wrap{flex:none;width:100%}
+#sso{flex:1;display:grid;place-items:center;padding:24px 0 52px;position:relative;z-index:1;font-size:15px}
+#sso [hidden]{display:none!important}
+#account-form{width:min(410px,100%);min-width:0;padding:clamp(22px,6vw,36px);background:white;color:#162c4a;box-shadow:0 16px 55px #14376117;border:1px solid var(--hs-card-border,transparent);border-top:4px solid var(--hs-a,#1861bf);border-radius:22px}
+#account-form b{color:#1861bf;letter-spacing:1px}
+#account-form :is(input,select,button){padding:13px;border:1px solid #ccd7e5;border-radius:10px;font:inherit;background:white;color:#162c4a}
+#account-form :is(input,select,button[type=submit]){width:100%;margin:7px 0 18px}
+#account-form div{position:relative}
+#account-form #show{position:absolute;right:6px;top:12px;padding:8px;border:none}
+#account-form #pw{padding-right:70px}
+#account-form button{cursor:pointer}
+#account-form button[type=submit]{background:var(--hs-header-bg,#174fa8);color:var(--hs-header-title,white);font-weight:bold;border:none}
+#account-form p{margin:0;font-size:14px;line-height:1.6}
+#account-form a{display:inline-block;margin-top:6px;color:inherit;text-decoration:underline!important}
+@media(max-width:600px){body.sso-page{padding:0 8px!important}#sso{padding:18px 6px 42px}}
+
+html[data-holiday-skin] body.sso-page{background:var(--hs-bg)!important;background-size:cover!important}
+.sso-page #hs-fx{z-index:0}
+.sso-page #pending{background:white;color:#162c4a;border-radius:14px;padding:16px}
+.sso-page .dashboard-header .header-nav{overflow-x:auto!important;justify-content:flex-start!important;scrollbar-width:thin}
+@media(min-width:901px){body.sso-page{padding:0 40px!important}}
+@media(max-width:1200px){
+ .sso-page .header-wrap .dashboard-header{flex-direction:column!important;gap:6px!important}
+ .sso-page .dashboard-header .header-nav{width:100%!important;margin:0!important;padding:4px!important}
+ .sso-page .dashboard-header .brand-area{align-self:flex-start!important}
+}

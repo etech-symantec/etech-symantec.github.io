@@ -1,5 +1,5 @@
 
-const form=document.querySelector('form'),statusEl=form.querySelector('p'),pw=document.querySelector('#pw'),users=document.querySelector('#users'),toggle=document.querySelector('#show');
+const form=document.getElementById('account-form'),statusEl=form.querySelector('p'),pw=document.querySelector('#pw'),users=document.querySelector('#users'),toggle=document.querySelector('#show');
 toggle.onclick=()=>{pw.type=pw.type==='password'?'text':'password';toggle.textContent=pw.type==='password'?'보기':'숨김'};
 const pending=document.querySelector('#pending'),flow=new URLSearchParams(location.search).get('flow');
 async function send(action,extra={}){
@@ -11,7 +11,6 @@ async function send(action,extra={}){
 }
 send('ssoCheck').then(data=>{
  if(!data)return;
- form.querySelector('b').textContent='ETECH SYSTEM · '+data.app.toUpperCase();
  for(const u of data.users)users.add(new Option(u.name,u.id));
  if(data.denied)statusEl.textContent='현재 계정에 접근 권한이 없습니다. 다른 계정으로 로그인하면 이전 계정이 로그아웃됩니다.';
  if(!users.length)statusEl.textContent='접근이 승인된 계정이 없습니다.';
