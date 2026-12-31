@@ -97,6 +97,8 @@ function renderCommonHeader(){
       brandSwitchArea.appendChild(brandPopup);
       const closeBrandPopup = (focus) => {
         if (brandPopup.hidden) return;
+        brandPopup.querySelector('[data-shortcut-link]')?.remove();
+        adminKeyBuf='';
         brandPopup.hidden = true;
         brandSwitchButton.setAttribute('aria-expanded','false');
         if (focus) brandSwitchButton.focus();
@@ -114,11 +116,29 @@ function renderCommonHeader(){
       const ADMIN_URL = 'https://etech-sse.vercel.app/';
       const ADMIN_KEYWORD = 'sse';
       const CALENDAR_URL = 'https://etech-calendar.vercel.app/';
-      const openInNewTab = (url) => window.open(url, '_blank', 'noopener');
+      const openInNewTab = (url) => {
+        brandPopup.querySelector('[data-shortcut-link]')?.remove();
+        // A noopener open returns null even on success. Detach before navigation.
+        const tab=window.open('about:blank','_blank');
+        if(tab&&!tab.closed){
+          tab.opener=null;
+          tab.location.replace(url);
+          return;
+        }
+        const link=document.createElement('a');
+        link.dataset.shortcutLink='1';
+        link.href=url;
+        link.target='_blank';
+        link.rel='noopener noreferrer';
+        link.textContent=url===ADMIN_URL?'SSE 페이지 열기 ↗':'캘린더 열기 ↗';
+        link.style.cssText='display:block;grid-column:1/-1;text-align:center;padding:10px;background:white;color:#164f94;text-decoration:underline';
+        brandPopup.append(link);
+        link.focus();
+      };
       let adminKeyBuf = '';
       let adminKeyTimer = null;
-      document.addEventListener('keydown',e=>{
-        if (brandPopup.hidden) return;
+      window.addEventListener('keydown',e=>{
+        if (brandPopup.hidden || e.repeat) return;
         if (e.key==='Escape'){e.preventDefault();closeBrandPopup(true);adminKeyBuf='';return;}
         // 숫자 1(메인 키/키패드) → 캘린더 페이지(새 탭)
         if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (e.code==='Digit1' || e.code==='Numpad1')) {
@@ -128,8 +148,9 @@ function renderCommonHeader(){
           return;
         }
         // 한글 IME 상태에서도 동작하도록 e.key 대신 e.code(KeyS, KeyE)로 판별
-        if (!e.ctrlKey && !e.metaKey && !e.altKey && /^Key[A-Z]$/.test(e.code)) {
-          adminKeyBuf = (adminKeyBuf + e.code.slice(3).toLowerCase()).slice(-ADMIN_KEYWORD.length);
+        const letter=/^Key[A-Z]$/.test(e.code)?e.code.slice(3):e.key;
+        if (!e.ctrlKey && !e.metaKey && !e.altKey && /^[a-z]$/i.test(letter)) {
+          adminKeyBuf = (adminKeyBuf + letter.toLowerCase()).slice(-ADMIN_KEYWORD.length);
           clearTimeout(adminKeyTimer);
           adminKeyTimer = setTimeout(()=>{ adminKeyBuf=''; }, 1500);
           if (adminKeyBuf === ADMIN_KEYWORD) {
@@ -140,11 +161,11 @@ function renderCommonHeader(){
           }
         }
         if (e.key==='Tab'){
-          const choices=[...brandPopup.querySelectorAll('.etech-brand-choice')];
+          const choices=[...brandPopup.querySelectorAll('.etech-brand-choice,[data-shortcut-link]')];
           if(e.shiftKey && document.activeElement===choices[0]){e.preventDefault();choices[choices.length-1].focus();}
           else if(!e.shiftKey && document.activeElement===choices[choices.length-1]){e.preventDefault();choices[0].focus();}
         }
-      });
+      },true);
     }
   }
 
