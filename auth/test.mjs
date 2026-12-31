@@ -58,6 +58,27 @@ async function start(code){
 const check=f=>run({action:'ssoCheck',flow:f.flow},browser);
 const consume=(f,r)=>({...f,code:new URL(r.redirect).searchParams.get('code')});
 await error(app('ma','begin',{origin:'https://other.example',path:'/',verifier}),403);
+// Display preferences are global, independent from service permissions.
+{
+ const pageCodes=async()=> (await check(await start('ma'))).loginPages.map(p=>p.code);
+ const initial=['ma','case','elk','jandi','paloalto','cloudflare'];
+ assert.deepEqual(await pageCodes(),initial);
+ assert.equal((await dash()).apps.find(a=>a.code==='calendar').login_visible,false);
+ const before=(await target('u2')).apps;
+ await error(run({action:'setLoginPages',changes:[{code:'calendar',visible:true}]},{browser:true}),401);
+ const unprivileged=await app('ma','login',{id:'u2',password});
+ await error(app('ma','setLoginPages',{...unprivileged,changes:[{code:'calendar',visible:true}]}),403);
+ await error(op('setLoginPages',{changes:[{code:'ma',visible:false},{code:'unknown',visible:true}]}),400);
+ assert.deepEqual(await pageCodes(),initial);
+ await op('setLoginPages',{changes:[{code:'ma',visible:false},{code:'calendar',visible:true}]});
+ assert.deepEqual(await pageCodes(),['case','elk','jandi','paloalto','cloudflare','calendar']);
+ assert.deepEqual((await target('u2')).apps,before);
+ assert.equal((await app('ma','check',unprivileged)).id,'u2');
+ await op('setLoginPages',{changes:[{code:'ma',visible:true},{code:'calendar',visible:false}]});
+ assert.deepEqual(await pageCodes(),initial);
+ await app('ma','logout',unprivileged);
+ console.log('PASS login list defaults, visibility, admin-only update, rollback, session preservation');
+}
 const m=await start('ma');
 const sign=await run({action:'ssoLogin',id:'u2',password,flow:m.flow},browser);
 browser.cookie=sign.token;

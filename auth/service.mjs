@@ -8,6 +8,7 @@ const requireOk=(ok,msg='입력값을 확인하세요.')=>{if(!ok)fail(400,msg)}
 const schema=[
 'create table if not exists et_meta (id int primary key, imported timestamptz default now())',
 'create table if not exists et_apps (code text primary key, label text not null)',
+'alter table et_apps add column if not exists login_visible boolean',
 "insert into et_apps(code,label) values ('paloalto','Palo Alto'),('cloudflare','Cloudflare'),('calendar','Calendar') on conflict(code) do nothing",
 `create table if not exists et_users (id text primary key,name text unique not null,salt text not null,iterations int not null,hash text not null,
  admin boolean not null,ma_admin boolean not null,enabled boolean not null,apps text[] not null,revision int default 1 not null)`,
@@ -26,6 +27,11 @@ const schema=[
 'create index if not exists et_log_uid on et_log(uid,at)',
 'create table if not exists et_limit (uid text primary key, attempts int, until_at timestamptz)'
 ];
+// Keep installation defaults until an administrator explicitly changes a service.
+const visibleSql="coalesce(login_visible,code in ('ma','case','elk','jandi','paloalto','cloudflare'))";
+const directorySql="select code,label,"+visibleSql+" as login_visible from et_apps order by code";
+const loginPagesSql=`select code,case code when 'ma' then '유지보수 자산내역' when 'case' then 'Case 관리' when 'elk' then 'ELK 자동 설치' else label end as label
+ from et_apps where ${visibleSql} order by case code when 'ma' then 1 when 'case' then 2 when 'elk' then 3 when 'jandi' then 4 when 'paloalto' then 5 when 'cloudflare' then 6 when 'calendar' then 7 else 8 end,code`;
 async function fresh(password){
  requireOk(typeof password==='string'&&password.trim().length>=12&&password.length<=256,'새 비밀번호는 12~256자로 입력하세요.');
  const salt=randomBytes(16);
@@ -62,7 +68,7 @@ export function createService(pool,env){
    requireOk(root?.isAdmin===true,'기존 MA 관리자 한 명을 선택하세요.');
    return tx(async()=>{
      if(!await one('insert into et_meta(id) values(1) on conflict do nothing returning id'))fail(409,'이미 이관했습니다.');
-     await query("insert into et_apps values ('ma','MA'),('case','Case'),('elk','ELK'),('jandi','Jandi Search')");
+     await query("insert into et_apps(code,label) values ('ma','MA'),('case','Case'),('elk','ELK'),('jandi','Jandi Search')");
      for(const u of b.users){
        requireOk(typeof u.id==='string'&&u.id.length&&u.id.length<=128&&typeof u.name==='string'&&u.name.trim()&&u.name.length<=100&&typeof u.pwHash==='string'&&Buffer.from(u.pwHash,'base64').length===32&&typeof u.pwSalt==='string'&&Buffer.from(u.pwSalt,'base64').length>=8&&Number.isInteger(u.pwIterations)&&u.pwIterations>0&&u.pwIterations<=2000000,'계정 필드가 누락되었거나 형식이 잘못되었습니다. 이관을 취소했습니다.');
        await query('insert into et_users(id,name,salt,iterations,hash,admin,ma_admin,enabled,apps) values($1,$2,$3,$4,$5,$6,$7,true,$8)',u.id,u.name,u.pwSalt,u.pwIterations,u.pwHash,u.id===id,u.isAdmin===true,['ma']);
@@ -130,7 +136,7 @@ export function createService(pool,env){
      const parent=digest(context.cookie||'');
      const user=await one("select u.* from et_sessions s join et_users u on u.id=s.uid where s.sid=$1 and s.app='sso' and s.expires>now()",parent);
      if(allowed(user,app))return issue(parent);
-     return {app,denied:!!user,users:await query('select id,name from et_users where enabled and $1=any(apps) order by name',app)};
+     return {app,denied:!!user,loginPages:await query(loginPagesSql),users:await query('select id,name from et_users where enabled and $1=any(apps) order by name',app)};
    }
  }
  if(action==='list'&&!context.browser)return {users:await query('select id,name from et_users where enabled and $1=any(apps) order by name',app)};
@@ -251,7 +257,7 @@ export function createService(pool,env){
      return {ok:true};
    });
  }
- if(action==='dashboard')return {me:me.id,apps:await query('select * from et_apps order by code'),
+ if(action==='dashboard')return {me:me.id,apps:await query(directorySql),
  users:await query(`select id,name,admin,ma_admin,ma_sensitive,enabled,apps,revision,requested_app,password_source,
  (select count(*) from et_log where uid=id and event='login') as visits,
  (select max(at) from et_log where uid=id and event='login') as last_login,
@@ -261,9 +267,25 @@ export function createService(pool,env){
    await query('select id from et_meta where id=1 for update');
    const actor=await session(true);
    if(!allowed(actor,'admin'))fail(403);
+   if(action==='setLoginPages'){
+     const changes=b.changes;
+     requireOk(Array.isArray(changes)&&changes.length>0&&changes.length<=500);
+     const codes=new Set();
+     for(const change of changes){
+       requireOk(change&&typeof change.code==='string'&&typeof change.visible==='boolean'&&!codes.has(change.code));
+       codes.add(change.code);
+       const current=await one('select code,'+visibleSql+' as visible from et_apps where code=$1 for update',change.code);
+       requireOk(current,'등록되지 않은 서비스입니다.');
+       if(current.visible!==change.visible){
+         await query('update et_apps set login_visible=$1 where code=$2',change.visible,change.code);
+         await log(actor,'로그인 목록 '+(change.visible?'표시':'숨김')+' · '+change.code,actor.name);
+       }
+     }
+     return {ok:true};
+   }
    if(action==='register'){
      requireOk(typeof id==='string'&&/^[a-z][a-z0-9_]{1,30}$/.test(id)&&!['admin','profile','sso'].includes(id)&&typeof b.name==='string'&&b.name.trim()&&b.name.length<=60);
-     await query('insert into et_apps values($1,$2)',id,b.name.trim());await log(actor,'register '+id,actor.name);return {ok:true};
+     await query('insert into et_apps(code,label) values($1,$2)',id,b.name.trim());await log(actor,'register '+id,actor.name);return {ok:true};
    }
    const old=id?await one('select * from et_users where id=$1 for update',id):null;
    if(id&&(!old||old.revision!==b.revision))fail(409,'목록을 새로고침하세요.');
