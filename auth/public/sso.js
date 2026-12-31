@@ -1,24 +1,49 @@
 const $=id=>document.getElementById(id);
 const form=$('login'),signup=$('signup'),statusEl=$('notice'),pw=$('pw'),users=$('users'),toggle=$('show');
 const submit=form.querySelector('[type=submit]');
+const box=$('passwordBox'), reduced=matchMedia('(prefers-reduced-motion: reduce)');
+function feedback(state){
+ form.dataset.state=state;
+ const busy=state==='checking'||state==='success';
+ for(const control of [submit,toggle,$('add'),...users.children])control.disabled=busy||(!selected&&control===submit);
+ pw.readOnly=busy;
+ submit.textContent=({checking:'🐾 확인 중',success:'✓ 로그인 성공!',failure:'다시 로그인'})[state]||'로그인';
+}
+function pop(el,frames){
+ if(reduced.matches||!el.animate)return;
+ el.getAnimations().forEach(a=>a.cancel());
+ el.animate(frames.map(transform=>({transform})),{duration:420,easing:'ease-out'});
+}
+pw.oninput=()=>{if(form.dataset.state==='failure'){feedback('ready');statusEl.textContent=message}};
 let selected='',message='';
 const lastKey='etech.sso.lastUserId';
 function lastUser(){try{return localStorage.getItem(lastKey)}catch{return null}}
 toggle.onclick=()=>{pw.type=pw.type==='password'?'text':'password';toggle.textContent=pw.type==='password'?'보기':'숨김'};
 const pending=$('pending'),flow=new URLSearchParams(location.search).get('flow');
 async function send(action,extra={}){
+ const started=performance.now();
  const r=await fetch('/api/account',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,flow,...extra})});
  const data=await r.json();
+ if(action==='ssoLogin'&&!reduced.matches){
+   const remaining=320-(performance.now()-started);
+   if(remaining>0)await new Promise(resolve=>setTimeout(resolve,remaining));
+ }
  if(!r.ok)throw Error(r.status===401?'계정과 비밀번호를 확인하세요.':data.error||'인증 서버를 확인하세요.');
  if(data.redirect){
    if(action==='ssoLogin'){try{localStorage.setItem(lastKey,extra.id)}catch{}}
    const view=document.querySelector('.pa-header-wrap')?.dataset.destination;
    const destination=new URL(data.redirect);
    if(view==='projects'||view==='members')destination.hash='team-'+view;
+   if(action==='ssoLogin'){
+     pw.value='';
+     feedback('success');
+     if(!reduced.matches)await new Promise(resolve=>setTimeout(resolve,680));
+   }
    location.replace(destination.href);return}
  return data;
 }
 function mode(create){
+ feedback('ready');
  form.hidden=create;signup.hidden=!create;signup.reset();pw.value='';pw.type='password';toggle.textContent='보기';
  statusEl.textContent=create?'':message;
  if(create)$('new-name').focus();
@@ -37,7 +62,10 @@ send('ssoCheck').then(data=>{
    btn.type='button';btn.textContent=u.name;btn.setAttribute('aria-pressed','false');
    btn.onclick=()=>{
      for(const item of users.children)item.setAttribute('aria-pressed',String(item===btn));
-     selected=u.id;submit.disabled=false;pw.value='';pw.type='password';toggle.textContent='보기';statusEl.textContent=message;pw.focus();
+     selected=u.id;box.hidden=false;feedback('ready');
+     pop(btn,['scale(1)','scale(.91,1.06)','scale(1.04,.95)','scale(1)']);
+     pop(box,['translateY(-10px) scale(.86)','translateY(3px) scale(1.025)','translateY(-2px) scale(.99)','none']);
+     pw.value='';pw.type='password';toggle.textContent='보기';statusEl.textContent=message;pw.focus();
    };
    users.append(btn);
    if(u.id===remembered)previous=btn;
@@ -52,9 +80,12 @@ send('ssoCheck').then(data=>{
  }
 }).catch(e=>pending.textContent=e.message);
 form.onsubmit=async e=>{
- e.preventDefault();if(!selected||submit.disabled)return;submit.disabled=true;
- try{await send('ssoLogin',{id:selected,password:pw.value})}
- catch(err){statusEl.textContent=err.message;submit.disabled=false}
+ e.preventDefault();if(!selected||submit.disabled)return;
+ statusEl.textContent='';feedback('checking');
+ try{if(await send('ssoLogin',{id:selected,password:pw.value}))throw Error('로그인 응답을 확인할 수 없습니다.')}
+ catch(err){feedback('failure');statusEl.textContent=err.message;
+   pw.type='password';toggle.textContent='보기';pw.focus();
+   pop(box,['none','translateX(-6px)','translateX(5px)','translateX(-3px)','none'])}
  finally{pw.value=''}
 };
 signup.onsubmit=async e=>{

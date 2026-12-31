@@ -78,3 +78,23 @@ html body.sso-page:is([data-login-app="paloalto"],[data-login-app="cloudflare"])
             linear-gradient(150deg,#faf8f6,var(--login-tint) 48%,#f8f7f5) !important;
  color:#25292d;
 }
+
+#passwordBox{transform-origin:50% 0}
+#account-form #login[data-state=checking] button[type=submit],
+#account-form #login[data-state=success] button[type=submit]{opacity:1}
+#login[data-state=checking] button[type=submit]::after{content:'•••';display:inline-block;margin-left:6px;letter-spacing:3px}
+#account-form #login[data-state=success] button[type=submit]{background:#117454;color:white;position:relative}
+#account-form #login[data-state=failure] #pw{outline:2px solid #d94a60;background:#fff5f6}
+#account-form #login[data-state=failure]~#notice{background:#fff1f3;color:#a12340}
+@media(prefers-reduced-motion:no-preference){
+ #login[data-state=checking] button[type=submit]::after{animation:pawWait .55s ease-in-out infinite alternate}
+ #login[data-state=success] button[type=submit]{animation:pawHappy .46s ease-out}
+ #login[data-state=success] button[type=submit]::before,
+ #login[data-state=success] button[type=submit]::after{
+ content:'✦';position:absolute;top:25%;left:18%;font-size:19px;color:#ffcf47;
+ text-shadow:12px -10px #ff8ba4,-13px 9px #56d8ba;pointer-events:none;animation:pawStars .65s both}
+ #login[data-state=success] button[type=submit]::after{left:auto;right:18%;--drift:24px}
+}
+@keyframes pawWait{to{transform:translateY(-4px);opacity:.52}}
+@keyframes pawHappy{35%{transform:scale(1.04)}65%{transform:scale(.98)}}
+@keyframes pawStars{from{transform:scale(.3)}to{transform:translate(var(--drift,-24px),-48px) rotate(40deg);opacity:0}}
