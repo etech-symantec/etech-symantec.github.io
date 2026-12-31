@@ -1,0 +1,60 @@
+import { next } from '@vercel/functions';
+export const config={runtime:'nodejs'};
+const app='__APP__';
+const cookie='__Host-etech_'+app;
+const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
+const json=(data,status=200,extra={})=>Response.json(data,{status,headers:{...headers,...extra}});
+const setCookie=token=>({'Set-Cookie':cookie+'='+token+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+(token?259200:0)});
+const form=`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>이테크시스템 · 계정 로그인</title>
+<style>*{box-sizing:border-box}body{margin:0;display:grid;place-items:center;min-height:100dvh;background:#eef3fa;color:#162c4a;font:15px system-ui}form{background:white;padding:36px;width:min(410px,92vw);box-shadow:0 16px 55px #14376117;border-radius:22px}b{color:#1861bf;letter-spacing:1px}input,select,button{padding:13px;border:1px solid #ccd7e5;border-radius:10px;font:inherit}input,select,button[type=submit]{width:100%;margin:7px 0 18px}div{position:relative}div button{position:absolute;right:6px;top:12px;padding:8px;background:white;border:none}input{padding-right:70px}button{cursor:pointer}button[type=submit]{background:#174fa8;color:white;font-weight:bold}p{color:#526783;margin:0;font-size:14px}</style>
+<form method="post"><b>ETECH SYSTEM · ${app.toUpperCase()}</b><h2>계정 로그인</h2>
+<label>사용자<select id="users" required></select></label>
+<label for="pw">비밀번호</label><div><input id="pw" type="password" autocomplete="current-password" required maxlength="512"><button type="button" id="show">보기</button></div>
+<button type="submit">로그인</button><p role="status">로그인 상태는 최대 72시간 유지됩니다.</p></form>
+<script>
+const form=document.querySelector('form'),statusEl=document.querySelector('p'),pw=document.querySelector('#pw'),users=document.querySelector('#users'),toggle=document.querySelector('#show');
+toggle.onclick=()=>{pw.type=pw.type==='password'?'text':'password';toggle.textContent=pw.type==='password'?'보기':'숨김'};
+fetch('/_account/list').then(r=>r.json()).then(d=>{if(!d.users)throw Error();for(const u of d.users)users.add(new Option(u.name,u.id));if(!users.length)statusEl.textContent='접근이 승인된 계정이 없습니다.'}).catch(()=>statusEl.textContent='계정 목록을 불러올 수 없습니다.');
+form.onsubmit=async e=>{e.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;
+try{const r=await fetch('/_account/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:users.value,password:pw.value})});
+if(r.ok){location.reload();return}statusEl.textContent=r.status===401?'계정과 비밀번호를 확인하세요.':r.status===429?'잠시 후 다시 시도하세요.':'인증 서버를 확인하세요.'}
+catch{statusEl.textContent='연결에 실패했습니다.'}finally{pw.value='';btn.disabled=false}};
+</script></html>`;
+export default async function middleware(req){
+  const url=new URL(req.url), path=url.pathname;
+  const endpoint=process.env.ETECH_AUTH_URL, key=process.env.ETECH_CLIENT_KEY;
+  if(!endpoint&&!key)return path==='/_account/me'?json({enabled:false}):next();
+  if(!endpoint?.startsWith('https://')||!key||key.length<32)return json({error:'auth configuration'},503);
+  if(app==='elk' && (path.startsWith('/release/')||['/version.json','/run-remote-deploy.cmd','/run-remote-deploy.ps1','/run-remote-upgrade.cmd'].includes(path))) return next();
+  if(app==='jandi' && (path==='/api/notion' || /^\/api\/reindex\/[a-z]+$/.test(path) || path==='/api/reindex'||path==='/api/broadcom'))return next();
+  if(app==='ma' && path==='/api/os-versions')return next();
+  if(app==='case' && ['/share','/share.html','/api/share','/crypto-utils.js'].includes(path))return next();
+  const token=req.headers.get('cookie')?.split(';').map(x=>x.trim()).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1);
+  async function call(action,data={}){
+    const r=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({app,action,...data}),redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000)});
+    if(r.status===401)return null;
+    if(r.status===429)throw Error('rate');
+    if(!r.ok)throw Error();
+    return r.json();
+  }
+  try{
+    if(path==='/_account/list')return json(await call('list'));
+    if(path==='/_account/login'||path==='/_account/logout'){
+      if(req.method!=='POST'||req.headers.get('origin')!==url.origin)return json({},403);
+      if(path.endsWith('/logout'))return json({ok:true},200,setCookie(''));
+      if(!req.headers.get('content-type')?.startsWith('application/json'))return json({},415);
+      const {id,password}=await req.json();
+      const result=await call('login',{id,password});
+      return result?.token?json({ok:true},200,setCookie(result.token)):json({},401);
+    }
+    const user=token&&await call('check',{token});
+    if(!user?.ok){
+      if(req.method!=='GET'||path.startsWith('/api/')||!req.headers.get('accept')?.includes('text/html'))return json({error:'로그인이 필요합니다.'},401);
+      return new Response(form,{headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'"}});
+    }
+    if(path==='/_account/me')return json(user);
+    if(path==='/_account/signout')return new Response('<form method="post" action="/_account/logout"><button>Logout</button></form>',{headers:{...headers,'Content-Type':'text/html'}});
+    return next();
+  }catch(e){return json({error:'인증 서비스 연결 실패'},e.message==='rate'?429:503)}
+}
