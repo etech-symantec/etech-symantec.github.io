@@ -48,7 +48,7 @@ async function refresh(){
  $('users').replaceChildren();$('logs').replaceChildren();
  $('counts').textContent='전체 '+users.length+'명　 활성 '+users.filter(u=>u.enabled).length+'명　 연결 세션 '+users.reduce((n,u)=>n+Number(u.sessions),0)+'개';
  for(const u of users){
-   const cell=row('users',[u.name+(u.admin?' · 관리자':''),u.requested_app?'승인 대기 · '+u.requested_app.toUpperCase():u.enabled?(u.password_source?'첫 로그인 대기 · '+u.password_source:'활성'):'중지',apps.filter(a=>u.apps.includes(a.code)).map(a=>a.label).join(', '),u.visits,time(u.last_login),u.sessions]).insertCell();
+   const cell=row('users',[u.name+(u.admin?' · 관리자':'')+(u.ma_sensitive?' · MA 민감정보':''),u.requested_app?'승인 대기 · '+u.requested_app.toUpperCase():u.enabled?(u.password_source?'첫 로그인 대기 · '+u.password_source:'활성'):'중지',apps.filter(a=>u.apps.includes(a.code)).map(a=>a.label).join(', '),u.visits,time(u.last_login),u.sessions]).insertCell();
    button(cell,u.requested_app?'승인 검토':'수정',()=>edit(u));
    for(const [action,label] of [['revoke','강제 로그아웃'],['delete','삭제']])button(cell,label,async()=>{
      if(!confirm(u.name+' 계정을 '+label+' 처리할까요?'))return;
@@ -67,6 +67,15 @@ function edit(u){
  $('roles').replaceChildren();$('apps').replaceChildren();
  check('roles','enabled','활성',u?.enabled??true);check('roles','admin','통합 관리자',!!u?.admin);check('roles','ma_admin','MA 마스터',!!u?.ma_admin);
  for(const a of snapshot.apps)check('apps',a.code,a.label,u?.apps.includes(a.code)||false);
+ check('roles','ma_sensitive','MA 민감정보 표시',!!u?.ma_sensitive);
+ const ma=$('apps').querySelector('input[value="ma"]');
+ const sensitive=$('roles').querySelector('input[value="ma_sensitive"]');
+ function syncSensitive(){
+   sensitive.disabled=!ma?.checked;
+   if(sensitive.disabled)sensitive.checked=false;
+ }
+ ma?.addEventListener('change',syncSensitive);
+ syncSensitive();
  $('editor').showModal();
 }
 $('edit').onsubmit=safe(async e=>{

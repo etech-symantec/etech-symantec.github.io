@@ -17,6 +17,7 @@ const schema=[
 'create index if not exists et_sessions_parent on et_sessions(parent)',
 'create table if not exists et_flows (flow text primary key,app text not null,origin text not null,path text not null,proof text not null,expires timestamptz not null,code text,parent text references et_sessions(sid) on delete cascade)',
 'alter table et_flows add column if not exists requested boolean not null default false',
+'alter table et_users add column if not exists ma_sensitive boolean not null default false',
 'alter table et_users add column if not exists requested_app text',
 'alter table et_users add column if not exists password_source text',
 'create index if not exists et_flows_expiry on et_flows(expires)',
@@ -188,6 +189,7 @@ export function createService(pool,env){
  const me=await session(false);
  if(!allowed(me,app))fail(401);
  if(action==='check'){
+   if(app==='ma')return {...profile(me),maSensitive:me.ma_sensitive===true};
    if(app==='case')return {...profile(me),isAccountAdmin:me.admin===true};
    if(['paloalto','cloudflare'].includes(app)){
      const link=await one('select local_id from et_team_links where team=$1 and uid=$2',app,me.id);
@@ -250,7 +252,7 @@ export function createService(pool,env){
    });
  }
  if(action==='dashboard')return {me:me.id,apps:await query('select * from et_apps order by code'),
- users:await query(`select id,name,admin,ma_admin,enabled,apps,revision,requested_app,password_source,
+ users:await query(`select id,name,admin,ma_admin,ma_sensitive,enabled,apps,revision,requested_app,password_source,
  (select count(*) from et_log where uid=id and event='login') as visits,
  (select max(at) from et_log where uid=id and event='login') as last_login,
  (select count(*) from et_sessions where uid=id and app<>'sso' and expires>now()) as sessions from et_users order by name`),
@@ -274,6 +276,9 @@ export function createService(pool,env){
      const uid=old?.id||randomUUID();
      await query(`insert into et_users(id,name,salt,iterations,hash,admin,ma_admin,enabled,apps) values($1,$2,$3,$4,$5,$6,$7,$8,$9)
  on conflict(id) do update set name=$2,salt=$3,iterations=$4,hash=$5,admin=$6,ma_admin=$7,enabled=$8,apps=$9,requested_app=case when $8 then null else et_users.requested_app end,revision=et_users.revision+1`,uid,b.name.trim(),...fields,b.admin,b.ma_admin,b.enabled,b.apps);
+     requireOk(b.ma_sensitive===undefined||typeof b.ma_sensitive==='boolean');
+     const sensitive=b.apps.includes('ma')&&(b.ma_sensitive??old?.ma_sensitive??false);
+     await query('update et_users set ma_sensitive=$1 where id=$2',sensitive,uid);
      if(old&&password)await query('update et_users set password_source=null where id=$1',uid);
      await log({id:uid,name:b.name},old?(password?'reset':'edit'):'create',actor.name);
    }else if(old&&['delete','revoke'].includes(action)){

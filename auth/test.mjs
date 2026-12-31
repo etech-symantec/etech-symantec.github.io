@@ -24,6 +24,7 @@ assert.equal((await target('u1')).visits,1);
 await error(op('delete',await target('u1')),409);
 assert.deepEqual(await app('case','list'),{users:[]});
 await error(app('case','login',{id:'u2',password}),401);
+assert.equal((await target('u1')).ma_sensitive,false);
 const first=await target('u2');
 await op('save',{...first,apps:['ma','case','elk','jandi','paloalto','cloudflare']});
 await error(op('save',first),409);
@@ -34,6 +35,18 @@ for(const code of ['ma','case','elk','jandi','paloalto','cloudflare']){
  await error(app(code,'dashboard',{token}),403);
  await app(code,'logout',{token});
  await error(app(code,'check',{token}),401);
+}
+{
+ const u=await target('u2');
+ assert.equal(u.ma_sensitive,false);
+ await op('save',{...u,ma_sensitive:true});
+ const {token}=await app('ma','login',{id:'u2',password});
+ const profile=await app('ma','check',{token});
+ assert.equal(profile.maSensitive,true);
+ assert.equal(profile.isAdmin,false);
+ await op('save',{...await target('u2'),ma_sensitive:false});
+ await error(app('ma','check',{token}),401);
+ assert.equal((await target('u2')).ma_sensitive,false);
 }
 const domains={ma:'etech-sym-ma',case:'etech-sym-case',elk:'etech-elk',jandi:'jandi-search',paloalto:'etech-sse-paloalto',cloudflare:'etech-sse-cloudflare'};
 const verifier='a'.repeat(64),browser={browser:true};
