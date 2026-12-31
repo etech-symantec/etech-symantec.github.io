@@ -11,7 +11,7 @@ const form=`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="vie
 <form method="post"><b>ETECH SYSTEM · ${app.toUpperCase()}</b><h2>계정 로그인</h2>
 <label>사용자<select id="users" required></select></label>
 <label for="pw">비밀번호</label><div><input id="pw" type="password" autocomplete="current-password" required maxlength="512"><button type="button" id="show">보기</button></div>
-<button type="submit">로그인</button><p role="status">로그인 상태는 최대 72시간 유지됩니다.</p></form>
+<button type="submit">로그인</button><p role="status">로그인 상태는 최대 72시간 유지됩니다.</p><p><a href="/_account/profile" target="_blank" rel="noopener">비밀번호 변경 · 계정 관리</a></p></form>
 <script>
 const form=document.querySelector('form'),statusEl=document.querySelector('p'),pw=document.querySelector('#pw'),users=document.querySelector('#users'),toggle=document.querySelector('#show');
 toggle.onclick=()=>{pw.type=pw.type==='password'?'text':'password';toggle.textContent=pw.type==='password'?'보기':'숨김'};
@@ -30,6 +30,7 @@ export default async function middleware(req){
   if(app==='jandi' && (path==='/api/notion' || /^\/api\/reindex\/[a-z]+$/.test(path) || path==='/api/reindex'||path==='/api/broadcom'))return next();
   if(app==='ma' && path==='/api/os-versions')return next();
   if(app==='case' && ['/share','/share.html','/api/share','/crypto-utils.js'].includes(path))return next();
+  if(path==='/_account/profile')return Response.redirect(new URL('/admin',endpoint),302);
   const token=req.headers.get('cookie')?.split(';').map(x=>x.trim()).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1);
   async function call(action,data={}){
     const r=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({app,action,...data}),redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000)});
@@ -42,7 +43,10 @@ export default async function middleware(req){
     if(path==='/_account/list')return json(await call('list'));
     if(path==='/_account/login'||path==='/_account/logout'){
       if(req.method!=='POST'||req.headers.get('origin')!==url.origin)return json({},403);
-      if(path.endsWith('/logout'))return json({ok:true},200,setCookie(''));
+      if(path.endsWith('/logout')){
+        if(token)await call('logout',{token});
+        return json({ok:true},200,setCookie(''));
+      }
       if(!req.headers.get('content-type')?.startsWith('application/json'))return json({},415);
       const {id,password}=await req.json();
       const result=await call('login',{id,password});

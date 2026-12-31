@@ -1,0 +1,140 @@
+import {randomBytes,randomUUID,createHash,timingSafeEqual,pbkdf2} from 'node:crypto';
+import {promisify} from 'node:util';
+const derive=promisify(pbkdf2);
+const digest=s=>createHash('sha256').update(s).digest('hex');
+const equal=(a,b)=>typeof a==='string'&&typeof b==='string'&&timingSafeEqual(Buffer.from(digest(a)),Buffer.from(digest(b)));
+const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
+const requireOk=(ok,msg='입력값을 확인하세요.')=>{if(!ok)fail(400,msg)};
+const schema=[
+'create table if not exists et_meta (id int primary key, imported timestamptz default now())',
+'create table if not exists et_apps (code text primary key, label text not null)',
+`create table if not exists et_users (id text primary key,name text unique not null,salt text not null,iterations int not null,hash text not null,
+ admin boolean not null,ma_admin boolean not null,enabled boolean not null,apps text[] not null,revision int default 1 not null)`,
+'create table if not exists et_sessions (sid text primary key,uid text references et_users(id) on delete cascade,app text not null,expires timestamptz not null)',
+'create index if not exists et_sessions_uid on et_sessions(uid)',
+'create table if not exists et_log (uid text, username text, app text, event text, actor text, at timestamptz default now())',
+'create index if not exists et_log_uid on et_log(uid,at)',
+'create table if not exists et_limit (uid text primary key, attempts int, until_at timestamptz)'
+];
+async function fresh(password){
+ requireOk(typeof password==='string'&&password.trim().length>=12&&password.length<=256,'새 비밀번호는 12~256자로 입력하세요.');
+ const salt=randomBytes(16);
+ return [salt.toString('base64'),600000,(await derive(password,salt,600000,32,'sha256')).toString('base64')];
+}
+function allowed(u,app){return u?.enabled&&(app==='admin'?u.admin:app==='profile'||u.apps.includes(app))}
+const profile=u=>({ok:true,id:u.id,name:u.name,isAdmin:u.ma_admin});
+export function createService(pool,env){
+ let ready;
+ return async function run(b,context={}){
+ const db=await pool.connect();
+ const query=async(sql,...params)=>(await db.query(sql,params)).rows;
+ const one=async(...args)=>(await query(...args))[0];
+ const log=(u,event,actor=null)=>query('insert into et_log(uid,username,app,event,actor) values($1,$2,$3,$4,$5)',u.id,u.name,app,event,actor);
+ const {action,id,password}=b;
+ const app=context.browser?(b.app==='profile'?'profile':'admin'):b.app;
+ async function tx(fn){
+   await query('begin');
+   try{const value=await fn();await query('commit');return value}
+   catch(e){await query('rollback');throw e}
+ }
+ try{
+ if(!context.browser){
+   if(!/^[a-z][a-z0-9_]{1,30}$/.test(app)||['admin','profile'].includes(app))fail(401);
+   const key=env['CLIENT_'+app.toUpperCase()];
+   if(!key||key.length<32||!equal(context.key,key))fail(401);
+ }
+ if(!ready)ready=(async()=>{for(const sql of schema)await query(sql)})().catch(e=>{ready=null;throw e});
+ await ready;
+ if(context.browser&&action==='init'){
+   if(!env.IMPORT_SECRET||env.IMPORT_SECRET.length<32||!equal(b.secret,env.IMPORT_SECRET))fail(403,'이관 키를 확인하세요.');
+   requireOk(Array.isArray(b.users)&&b.users.length>0&&b.users.length<=2000);
+   const root=b.users.find(u=>u.id===id);
+   requireOk(root?.isAdmin===true,'기존 MA 관리자 한 명을 선택하세요.');
+   return tx(async()=>{
+     if(!await one('insert into et_meta(id) values(1) on conflict do nothing returning id'))fail(409,'이미 이관했습니다.');
+     await query("insert into et_apps values ('ma','MA'),('case','Case'),('elk','ELK'),('jandi','Jandi Search')");
+     for(const u of b.users){
+       requireOk(typeof u.id==='string'&&u.id.length&&u.id.length<=128&&typeof u.name==='string'&&u.name.trim()&&u.name.length<=100&&typeof u.pwHash==='string'&&Buffer.from(u.pwHash,'base64').length===32&&typeof u.pwSalt==='string'&&Buffer.from(u.pwSalt,'base64').length>=8&&Number.isInteger(u.pwIterations)&&u.pwIterations>0&&u.pwIterations<=2000000,'계정 필드가 누락되었거나 형식이 잘못되었습니다. 이관을 취소했습니다.');
+       await query('insert into et_users(id,name,salt,iterations,hash,admin,ma_admin,enabled,apps) values($1,$2,$3,$4,$5,$6,$7,true,$8)',u.id,u.name,u.pwSalt,u.pwIterations,u.pwHash,u.id===id,u.isAdmin===true,['ma']);
+     }
+     await log(root,'import',root.name);
+     return {ok:true,count:b.users.length};
+   });
+ }
+ if(!await one('select id from et_meta where id=1'))fail(503,'최초 이관이 필요합니다.');
+ if(!context.browser&&!await one('select code from et_apps where code=$1',app))fail(403);
+ if(action==='list'&&!context.browser)return {users:await query('select id,name from et_users where enabled and $1=any(apps) order by name',app)};
+ if(action==='login'){
+   requireOk(typeof password==='string'&&password.length>0&&password.length<=512&&typeof id==='string');
+   const u=await one(context.browser?'select * from et_users where name=$1':'select * from et_users where id=$1',id);
+   if(!allowed(u,app))fail(401);
+   const rate=await one(`insert into et_limit values($1,1,now()+interval '5 minutes') on conflict(uid) do update set
+ attempts=case when et_limit.until_at<=now() then 1 else et_limit.attempts+1 end,
+ until_at=case when et_limit.until_at<=now() then now()+interval '5 minutes' else et_limit.until_at end returning attempts`,u.id);
+   if(rate.attempts>10)fail(429,'5분 후 다시 시도하세요.');
+   const hash=(await derive(password,Buffer.from(u.salt,'base64'),u.iterations,32,'sha256')).toString('base64');
+   if(!equal(hash,u.hash)){await log(u,'failure');fail(401)}
+   return tx(async()=>{
+     const current=await one('select * from et_users where id=$1 for update',u.id);
+     if(!allowed(current,app)||current.revision!==u.revision)fail(401);
+     const token=randomBytes(32).toString('hex');
+     await query('delete from et_limit where uid=$1',u.id);
+     await query('delete from et_sessions where expires<=now()');
+     await query("insert into et_sessions values($1,$2,$3,now()+$4::int*interval '1 hour')",digest(token),u.id,app,context.browser?1:72);
+     await log(u,'login');
+     return {...profile(u),token};
+   });
+ }
+ const sid=digest(String(context.browser?context.cookie:b.token));
+ const session=lock=>one('select u.* from et_users u join et_sessions s on u.id=s.uid where s.sid=$1 and s.app=$2 and s.expires>now()'+(lock?' for update of u':''),sid,app);
+ const me=await session(false);
+ if(!allowed(me,app))fail(401);
+ if(action==='check')return profile(me);
+ if(action==='logout'){await query('delete from et_sessions where sid=$1',sid);return {ok:true}}
+ if(!context.browser)fail(403);
+ if(action==='password'){
+   const fields=await fresh(password);
+   return tx(async()=>{
+     const u=await session(true);
+     if(!allowed(u,app)||u.revision!==me.revision)fail(401);
+     await query('update et_users set salt=$1,iterations=$2,hash=$3,revision=revision+1 where id=$4',...fields,u.id);
+     await query('delete from et_sessions where uid=$1',u.id);await log(u,'password',u.name);return {ok:true};
+   });
+ }
+ if(app!=='admin'||!me.admin)fail(403);
+ if(action==='dashboard')return {me:me.id,apps:await query('select * from et_apps order by code'),
+ users:await query(`select id,name,admin,ma_admin,enabled,apps,revision,
+ (select count(*) from et_log where uid=id and event='login') as visits,
+ (select max(at) from et_log where uid=id and event='login') as last_login,
+ (select count(*) from et_sessions where uid=id and expires>now()) as sessions from et_users order by name`),
+ logs:await query('select * from et_log order by at desc limit 100')};
+ return tx(async()=>{
+   await query('select id from et_meta where id=1 for update');
+   const actor=await session(true);
+   if(!allowed(actor,'admin'))fail(403);
+   if(action==='register'){
+     requireOk(typeof id==='string'&&/^[a-z][a-z0-9_]{1,30}$/.test(id)&&!['admin','profile'].includes(id)&&typeof b.name==='string'&&b.name.trim()&&b.name.length<=60);
+     await query('insert into et_apps values($1,$2)',id,b.name.trim());await log(actor,'register '+id,actor.name);return {ok:true};
+   }
+   const old=id?await one('select * from et_users where id=$1 for update',id):null;
+   if(id&&(!old||old.revision!==b.revision))fail(409,'목록을 새로고침하세요.');
+   if(action==='save'){
+     requireOk(typeof b.name==='string'&&b.name.trim()&&b.name.length<=100&&Array.isArray(b.apps)&&['admin','enabled','ma_admin'].every(k=>typeof b[k]==='boolean'));
+     const apps=(await query('select code from et_apps')).map(a=>a.code);
+     requireOk(b.apps.every(a=>apps.includes(a)));
+     const fields=password||!old?await fresh(password):[old.salt,old.iterations,old.hash];
+     const uid=old?.id||randomUUID();
+     await query(`insert into et_users(id,name,salt,iterations,hash,admin,ma_admin,enabled,apps) values($1,$2,$3,$4,$5,$6,$7,$8,$9)
+ on conflict(id) do update set name=$2,salt=$3,iterations=$4,hash=$5,admin=$6,ma_admin=$7,enabled=$8,apps=$9,revision=et_users.revision+1`,uid,b.name.trim(),...fields,b.admin,b.ma_admin,b.enabled,b.apps);
+     await log({id:uid,name:b.name},old?(password?'reset':'edit'):'create',actor.name);
+   }else if(old&&['delete','revoke'].includes(action)){
+     if(action==='delete')await query('delete from et_users where id=$1',id);
+     await log(old,action,actor.name);
+   }else fail(400);
+   if(!await one('select id from et_users where admin and enabled limit 1'))fail(409,'활성 관리자가 한 명 이상 필요합니다.');
+   if(old){await query('delete from et_sessions where uid=$1',id);await query('delete from et_limit where uid=$1',id)}
+   return {ok:true};
+ });
+ }finally{db.release()}
+ };
+}
