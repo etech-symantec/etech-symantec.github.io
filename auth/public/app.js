@@ -40,7 +40,7 @@ function row(parent,values){
 }
 function button(cell,text,fn){const el=document.createElement('button');el.textContent=text;el.onclick=safe(fn);cell.append(el)}
 const time=t=>t?new Date(t).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'—';
-const events={login:'로그인',failure:'인증 실패',import:'최초 이관',reset:'비밀번호 초기화',edit:'계정 변경',create:'생성',delete:'삭제',revoke:'강제 로그아웃',password:'비밀번호 변경'};
+const events={signup:'신규 계정 신청',login:'로그인',failure:'인증 실패',import:'최초 이관',reset:'비밀번호 초기화',edit:'계정 변경',create:'생성',delete:'삭제',revoke:'강제 로그아웃',password:'비밀번호 변경'};
 async function refresh(){
  snapshot=await call('dashboard');
  const {users,apps,logs,me}=snapshot;
@@ -48,8 +48,8 @@ async function refresh(){
  $('users').replaceChildren();$('logs').replaceChildren();
  $('counts').textContent='전체 '+users.length+'명　 활성 '+users.filter(u=>u.enabled).length+'명　 연결 세션 '+users.reduce((n,u)=>n+Number(u.sessions),0)+'개';
  for(const u of users){
-   const cell=row('users',[u.name+(u.admin?' · 관리자':''),u.enabled?'활성':'중지',apps.filter(a=>u.apps.includes(a.code)).map(a=>a.label).join(', '),u.visits,time(u.last_login),u.sessions]).insertCell();
-   button(cell,'수정',()=>edit(u));
+   const cell=row('users',[u.name+(u.admin?' · 관리자':''),u.requested_app?'승인 대기 · '+u.requested_app.toUpperCase():u.enabled?'활성':'중지',apps.filter(a=>u.apps.includes(a.code)).map(a=>a.label).join(', '),u.visits,time(u.last_login),u.sessions]).insertCell();
+   button(cell,u.requested_app?'승인 검토':'수정',()=>edit(u));
    for(const [action,label] of [['revoke','강제 로그아웃'],['delete','삭제']])button(cell,label,async()=>{
      if(!confirm(u.name+' 계정을 '+label+' 처리할까요?'))return;
      await call(action,{id:u.id,revision:u.revision});if(me===u.id)reset();else await refresh();
@@ -62,6 +62,7 @@ function check(parent,name,label,checked){
  input.type='checkbox';input.value=name;input.checked=checked;el.append(input,label);$(parent).append(el);
 }
 function edit(u){
+ $('edit').querySelector('h2').textContent=u?.requested_app?'승인 검토 · '+u.requested_app.toUpperCase():'계정 설정';
  selected=u;const f=$('edit').elements;f.username.value=u?.name||'';f.password.value='';f.password.required=!u;
  $('roles').replaceChildren();$('apps').replaceChildren();
  check('roles','enabled','활성',u?.enabled??true);check('roles','admin','통합 관리자',!!u?.admin);check('roles','ma_admin','MA 마스터',!!u?.ma_admin);
@@ -72,6 +73,7 @@ $('edit').onsubmit=safe(async e=>{
  const f=e.target.elements;
  const roles=Object.fromEntries([...$('roles').querySelectorAll('input')].map(i=>[i.value,i.checked]));
  const apps=[...$('apps').querySelectorAll(':checked')].map(i=>i.value);
+ if(selected?.requested_app&&roles.enabled&&!confirm('신청자 본인을 별도로 확인하셨나요? 선택한 권한으로 계정을 활성화합니다.'))return;
  await call('save',{id:selected?.id,revision:selected?.revision,name:f.username.value,password:f.password.value,apps,...roles});
  $('editor').close();e.target.reset();if(selected?.id===snapshot.me)reset();else await refresh();
 });

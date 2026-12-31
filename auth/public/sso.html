@@ -1,8 +1,27 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>이테크시스템 · 계정 로그인</title>
-<link rel="stylesheet" href="/shared-nav.css"><link rel="stylesheet" href="/sso.css"><script defer src="/shared-nav.js"></script><meta name="referrer" content="no-referrer"><script defer src="/sso.js"></script><body class="sso-page"><main id="sso"><p id="pending">로그인 상태를 확인하고 있습니다.</p>
-<form id="account-form" method="post" hidden><b>ETECH SYSTEM</b><h2>계정 로그인</h2>
-<label>사용자<select id="users" required></select></label>
+<title>SSE기술팀 페이지 통합 로그인</title>
+<link rel="stylesheet" href="/shared-nav.css"><link rel="stylesheet" href="/sso.css"><script defer src="/shared-nav.js"></script><meta name="referrer" content="no-referrer"><script defer src="/sso.js"></script>
+<body class="sso-page"><main id="sso"><p id="pending">로그인 상태를 확인하고 있습니다.</p>
+<section id="account-form" hidden>
+<b>ETECH SYSTEM &gt; TECH CENTER &gt; SOL기술사업부 &gt; SSE기술팀</b>
+<h1>SSE기술팀 페이지 통합 로그인</h1>
+<div class="pages"><strong>로그인이 필요한 페이지</strong><div id="targets">
+<span data-app="ma">유지보수 자산내역</span><span data-app="case">Case 관리</span><span data-app="elk">ELK 자동 설치</span><span data-app="jandi">Jandi Search</span>
+</div></div>
+<form id="login" method="post">
+<div class="line"><strong id="caption">사용자 선택</strong><button type="button" id="add">＋ 신규 사용자 추가</button></div>
+<div id="users" role="group" aria-labelledby="caption"></div>
 <label for="pw">비밀번호</label><div><input id="pw" type="password" autocomplete="current-password" required maxlength="512"><button type="button" id="show">보기</button></div>
-<button type="submit">로그인</button><p role="status">로그인 상태는 최대 72시간 유지됩니다.</p><p><a href="/admin" target="_blank" rel="noopener">비밀번호 변경 · 계정 관리</a></p></form>
-</main></body></html>
+<button type="submit" disabled>로그인</button></form>
+<form id="signup" method="post" hidden>
+<div class="line"><strong>신규 사용자 추가</strong><button id="back" type="button">로그인으로 돌아가기</button></div>
+<p>관리자가 본인 확인 후 서비스 권한을 부여하면 로그인할 수 있습니다.</p>
+<label>이름<input id="new-name" maxlength="40" required autocomplete="name"></label>
+<label>새 비밀번호<input id="new-pw" type="password" minlength="12" maxlength="256" placeholder="12자 이상" required autocomplete="new-password"></label>
+<label>비밀번호 확인<input id="verify" type="password" required autocomplete="new-password" maxlength="256"></label>
+<button type="submit">계정 신청</button></form>
+<p id="notice" role="status"></p>
+<footer><p>로그인 상태는 최대 72시간 유지됩니다.</p>
+<p>기존 [유지보수 자산내역] 페이지에서 사용하던 계정 그대로 사용하면 됩니다.</p>
+<a href="/admin" target="_blank" rel="noopener">비밀번호 변경 · 계정 관리</a></footer>
+</section></main></body></html>

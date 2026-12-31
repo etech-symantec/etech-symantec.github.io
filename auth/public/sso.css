@@ -25,3 +25,32 @@ html[data-holiday-skin] body.sso-page{background:var(--hs-bg)!important;backgrou
  .sso-page .dashboard-header .header-nav{width:100%!important;margin:0!important;padding:4px!important}
  .sso-page .dashboard-header .brand-area{align-self:flex-start!important}
 }
+
+#sso{grid-template-columns:minmax(0,1fr)}
+#account-form{width:min(600px,100%);padding:clamp(18px,4vw,32px);line-height:1.5}
+#account-form b{font-size:13px;letter-spacing:.2px;word-break:keep-all}
+#account-form h1{font-size:clamp(20px,4vw,27px);letter-spacing:-.7px;margin:6px 0 18px;word-break:keep-all}
+#account-form .pages{padding:12px 14px;border-radius:12px;background:#f1f5fa;font-size:13px;margin-bottom:15px}
+#targets,#account-form .line{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+#targets{margin-top:8px}
+#targets span{padding:4px 8px;background:white;color:#455b77;border:1px solid #d7e2ee;border-radius:7px}
+#targets [aria-current]{background:#174fa8;color:white;border-color:#174fa8;font-weight:700}
+#targets [aria-current]::before{content:'✓ '}
+#account-form .line{justify-content:space-between;margin-bottom:8px}
+#account-form .line button{background:transparent;border:none;color:#1859ad;padding:5px 0;font-size:14px;font-weight:600}
+#users{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(105px,100%),1fr));gap:7px;max-height:170px;overflow:auto;margin:0 0 18px;padding:3px}
+#account-form #users button{padding:9px 6px;overflow-wrap:anywhere;font-size:14px}
+#account-form #users button:hover{border-color:#2368bc}
+#account-form #users [aria-pressed=true]{background:#e7f1ff;border-color:#1859ad;color:#104a96;font-weight:700;box-shadow:inset 0 0 0 1px #1859ad}
+#account-form #users [aria-pressed=true]::before{content:'✓ '}
+#account-form button:disabled{cursor:default;opacity:.58}
+#account-form footer{border-top:1px solid #e2e9f3;padding-top:14px;text-align:center;color:#4a6077;word-break:keep-all;font-size:13px}
+#account-form footer p{font-size:13px}
+#account-form footer a{color:#1859ad}
+#account-form #notice:not(:empty){padding:10px;margin-bottom:12px;border-radius:8px;background:#fff4df;color:#804500}
+#signup p{margin-bottom:12px}
+#account-form h1{display:block!important;font-size:clamp(19px,5vw,26px)!important;background:none!important;padding:0!important;color:#152f51!important}
+@media(max-width:900px){
+ body.sso-page #hs-badge{position:static;align-self:center;margin:0 0 16px}
+ #sso{padding:32px 6px 18px}
+}

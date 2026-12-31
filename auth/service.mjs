@@ -14,6 +14,8 @@ const schema=[
 'alter table et_sessions add column if not exists parent text references et_sessions(sid) on delete cascade',
 'create index if not exists et_sessions_parent on et_sessions(parent)',
 'create table if not exists et_flows (flow text primary key,app text not null,origin text not null,path text not null,proof text not null,expires timestamptz not null,code text,parent text references et_sessions(sid) on delete cascade)',
+'alter table et_flows add column if not exists requested boolean not null default false',
+'alter table et_users add column if not exists requested_app text',
 'create index if not exists et_flows_expiry on et_flows(expires)',
 'create index if not exists et_sessions_uid on et_sessions(uid)',
 'create table if not exists et_log (uid text, username text, app text, event text, actor text, at timestamptz default now())',
@@ -99,11 +101,27 @@ export function createService(pool,env){
    if(!await one("update et_flows set code=$1,parent=$2,expires=now()+interval '60 seconds' where flow=$3 and code is null and expires>now() returning flow",digest(code),parent,flow.flow))fail(409,'인증 요청이 만료되었습니다.');
    return {token,redirect:flow.origin+'/_account/callback?flow='+flow.flow+'&code='+code};
  };
- if(context.browser&&['ssoCheck','ssoLogin'].includes(action)){
+ if(context.browser&&['ssoCheck','ssoLogin','ssoSignup'].includes(action)){
    if(!valid(b.flow))fail(400);
    flow=await one('select * from et_flows where flow=$1 and code is null and expires>now()',b.flow);
    if(!flow)fail(409,'요청이 만료되었습니다. 서비스에서 다시 접속하세요.');
    app=flow.app;
+   if(action==='ssoSignup'){
+     const name=typeof b.name==='string'?b.name.trim().normalize('NFC'):'';
+     requireOk(/^[\p{L}\p{M}\p{N} ._()-]{1,40}$/u.test(name)&&/\p{L}/u.test(name),'이름을 확인하세요.');
+     const attempts=await one(`insert into et_limit values('signup:global',1,now()+interval '10 minutes')
+       on conflict(uid) do update set attempts=case when et_limit.until_at<=now() then 1 else et_limit.attempts+1 end,
+       until_at=case when et_limit.until_at<=now() then now()+interval '10 minutes' else et_limit.until_at end returning attempts`);
+     if(attempts.attempts>30)fail(429,'신청이 많습니다. 잠시 후 다시 시도하세요.');
+     const fields=await fresh(password);
+     return tx(async()=>{
+       if(!await one('update et_flows set requested=true where flow=$1 and not requested and code is null and expires>now() returning flow',flow.flow))fail(409,'이미 신청했거나 요청이 만료되었습니다.');
+       const uid=randomUUID();
+       await query('insert into et_users(id,name,salt,iterations,hash,admin,ma_admin,enabled,apps,requested_app) values($1,$2,$3,$4,$5,false,false,false,$6,$7)',uid,name,...fields,[],app);
+       await log({id:uid,name},'signup');
+       return {ok:true};
+     });
+   }
    if(action==='ssoCheck'){
      const parent=digest(context.cookie||'');
      const user=await one("select u.* from et_sessions s join et_users u on u.id=s.uid where s.sid=$1 and s.app='sso' and s.expires>now()",parent);
@@ -156,7 +174,7 @@ export function createService(pool,env){
  }
  if(app!=='admin'||!me.admin)fail(403);
  if(action==='dashboard')return {me:me.id,apps:await query('select * from et_apps order by code'),
- users:await query(`select id,name,admin,ma_admin,enabled,apps,revision,
+ users:await query(`select id,name,admin,ma_admin,enabled,apps,revision,requested_app,
  (select count(*) from et_log where uid=id and event='login') as visits,
  (select max(at) from et_log where uid=id and event='login') as last_login,
  (select count(*) from et_sessions where uid=id and app<>'sso' and expires>now()) as sessions from et_users order by name`),
@@ -175,10 +193,11 @@ export function createService(pool,env){
      requireOk(typeof b.name==='string'&&b.name.trim()&&b.name.length<=100&&Array.isArray(b.apps)&&['admin','enabled','ma_admin'].every(k=>typeof b[k]==='boolean'));
      const apps=(await query('select code from et_apps')).map(a=>a.code);
      requireOk(b.apps.every(a=>apps.includes(a)));
+     if(old?.requested_app&&b.enabled)requireOk(b.apps.length>0,'승인할 서비스를 선택하세요.');
      const fields=password||!old?await fresh(password):[old.salt,old.iterations,old.hash];
      const uid=old?.id||randomUUID();
      await query(`insert into et_users(id,name,salt,iterations,hash,admin,ma_admin,enabled,apps) values($1,$2,$3,$4,$5,$6,$7,$8,$9)
- on conflict(id) do update set name=$2,salt=$3,iterations=$4,hash=$5,admin=$6,ma_admin=$7,enabled=$8,apps=$9,revision=et_users.revision+1`,uid,b.name.trim(),...fields,b.admin,b.ma_admin,b.enabled,b.apps);
+ on conflict(id) do update set name=$2,salt=$3,iterations=$4,hash=$5,admin=$6,ma_admin=$7,enabled=$8,apps=$9,requested_app=case when $8 then null else et_users.requested_app end,revision=et_users.revision+1`,uid,b.name.trim(),...fields,b.admin,b.ma_admin,b.enabled,b.apps);
      await log({id:uid,name:b.name},old?(password?'reset':'edit'):'create',actor.name);
    }else if(old&&['delete','revoke'].includes(action)){
      if(action==='delete')await query('delete from et_users where id=$1',id);
