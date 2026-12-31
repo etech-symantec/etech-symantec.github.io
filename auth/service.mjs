@@ -8,6 +8,7 @@ const requireOk=(ok,msg='입력값을 확인하세요.')=>{if(!ok)fail(400,msg)}
 const schema=[
 'create table if not exists et_meta (id int primary key, imported timestamptz default now())',
 'create table if not exists et_apps (code text primary key, label text not null)',
+"insert into et_apps(code,label) values ('paloalto','Palo Alto'),('cloudflare','Cloudflare') on conflict(code) do nothing",
 `create table if not exists et_users (id text primary key,name text unique not null,salt text not null,iterations int not null,hash text not null,
  admin boolean not null,ma_admin boolean not null,enabled boolean not null,apps text[] not null,revision int default 1 not null)`,
 'create table if not exists et_sessions (sid text primary key,uid text references et_users(id) on delete cascade,app text not null,expires timestamptz not null)',
@@ -70,7 +71,7 @@ export function createService(pool,env){
  if(!await one('select id from et_meta where id=1'))fail(503,'최초 이관이 필요합니다.');
  if(!context.browser&&!await one('select code from et_apps where code=$1',app))fail(403);
  // The app keeps the verifier in a host-only cookie. Only its digest is stored.
- const origins={ma:'https://etech-sym-ma.vercel.app',case:'https://etech-sym-case.vercel.app',elk:'https://etech-elk.vercel.app',jandi:'https://jandi-search.vercel.app'};
+ const origins={paloalto:'https://etech-sse-paloalto.vercel.app',cloudflare:'https://etech-sse-cloudflare.vercel.app',ma:'https://etech-sym-ma.vercel.app',case:'https://etech-sym-case.vercel.app',elk:'https://etech-elk.vercel.app',jandi:'https://jandi-search.vercel.app'};
  const valid=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
  const random=()=>randomBytes(32).toString('hex');
  if(!context.browser&&action==='begin'){
