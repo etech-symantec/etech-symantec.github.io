@@ -98,3 +98,5 @@ html body.sso-page:is([data-login-app="paloalto"],[data-login-app="cloudflare"])
 @keyframes pawWait{to{transform:translateY(-4px);opacity:.52}}
 @keyframes pawHappy{35%{transform:scale(1.04)}65%{transform:scale(.98)}}
 @keyframes pawStars{from{transform:scale(.3)}to{transform:translate(var(--drift,-24px),-48px) rotate(40deg);opacity:0}}
+
+#account-form .pages:has(#loginPageList[hidden]):has(#teamDestination:empty){display:none}

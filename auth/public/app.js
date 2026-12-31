@@ -98,6 +98,46 @@ function renderUsers(){
 }
 document.addEventListener('click',e=>{for(const m of document.querySelectorAll('.more[open]'))if(!m.contains(e.target))m.open=false});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')for(const m of document.querySelectorAll('.more[open]')){m.open=false;m.firstChild.focus()}});
+const loginPageNames={ma:'유지보수 자산내역',case:'Case 관리',elk:'ELK 자동 설치'};
+function renderLoginPageOptions(apps){
+ const list=$('loginPageOptions');list.replaceChildren();
+ for(const app of apps){
+   const label=node(list,'label','login-option');
+   const name=node(label,'span','login-option-name',loginPageNames[app.code]||app.label);
+   node(name,'small','',app.code);
+   const input=document.createElement('input');
+   input.type='checkbox';input.value=app.code;input.checked=app.login_visible===true;
+   input.dataset.saved=String(input.checked);input.setAttribute('aria-label',name.firstChild.textContent+' 로그인 목록에 표시');
+   label.append(input);node(label,'span','login-option-state');
+   input.onchange=updateLoginPageOptions;
+ }
+ updateLoginPageOptions();
+}
+function updateLoginPageOptions(){
+ const inputs=[...$('loginPageOptions').querySelectorAll('input')];
+ for(const input of inputs){
+   input.parentElement.classList.toggle('shown',input.checked);
+   input.nextElementSibling.textContent=input.checked?'표시':'숨김';
+ }
+ $('loginPageCount').textContent=inputs.filter(i=>i.checked).length+' / '+inputs.length+'개 표시';
+ $('saveLoginPages').disabled=!inputs.some(i=>String(i.checked)!==i.dataset.saved);
+}
+$('loginPageForm').onsubmit=safe(async()=>{
+ const inputs=[...$('loginPageOptions').querySelectorAll('input')];
+ const changes=inputs.filter(i=>String(i.checked)!==i.dataset.saved).map(i=>({code:i.value,visible:i.checked}));
+ if(!changes.length)return;
+ $('saveLoginPages').disabled=true;
+ for(const input of inputs)input.disabled=true;
+ try{
+   await call('setLoginPages',{changes});
+   for(const input of inputs)input.dataset.saved=String(input.checked);
+   await refresh();
+   notify('로그인 목록 표시 설정을 저장했습니다.');
+ }finally{
+   for(const input of inputs)input.disabled=false;
+   updateLoginPageOptions();
+ }
+});
 async function refresh(){
  snapshot=await call('dashboard');
  const {users,apps,logs,me}=snapshot;
@@ -108,6 +148,7 @@ async function refresh(){
    const card=node($('counts'),'div','metric');
    node(card,'span','',label);node(card,'strong','',value.toLocaleString('ko-KR'));
  }
+ renderLoginPageOptions(apps);
  const filter=$('serviceFilter'),previous=filter.value;
  filter.replaceChildren(new Option('모든 서비스',''),...apps.map(a=>new Option(a.label,a.code)));
  if(apps.some(a=>a.code===previous))filter.value=previous;

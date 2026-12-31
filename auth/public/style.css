@@ -80,3 +80,17 @@ main{width:min(1200px,94vw);margin:30px auto}section,dialog{background:white;bor
  #directory tr,.filters{padding:12px}
  #directory #findUser{min-width:0}
 }
+
+#loginPageSettings h2{font-size:19px;margin-bottom:6px}
+#loginPageSettings p{font-size:14px;margin-top:0}
+.login-page-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:10px}
+.login-option{display:flex;align-items:center;gap:10px;border:1px solid #dce5f0;border-radius:12px;padding:13px;background:#f6f8fc;cursor:pointer}
+.login-option.shown{background:#eff6ff;border-color:#bdd6fb}
+.login-option-name{flex:1;font-weight:650;overflow-wrap:anywhere;min-width:0}
+.login-option small{display:block;font-size:12px;color:#687b92;font-weight:400}
+.login-option input{width:18px;height:18px;accent-color:#175cbd;margin:0;flex:none;cursor:pointer}
+.login-option-state{font-size:12px;font-weight:650;color:#536982;background:#e8edf4;padding:3px 8px;border-radius:6px;white-space:nowrap}
+.login-option.shown .login-option-state{background:#dbeafe;color:#174fa8}
+.login-page-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px}
+#loginPageCount{font-size:13px;color:#536982}
+#saveLoginPages:disabled{opacity:.55;cursor:default}

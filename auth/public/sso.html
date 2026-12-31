@@ -1,14 +1,11 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SSE기술팀 페이지 통합 로그인</title>
-<link rel="stylesheet" href="/shared-nav.css"><link rel="stylesheet" href="/sso.css"><script defer src="/shared-nav.js"></script><meta name="referrer" content="no-referrer"><script defer src="/sso.js"></script>
+<link rel="stylesheet" href="/shared-nav.css"><link rel="stylesheet" href="/sso.css?v=visibility1"><script defer src="/shared-nav.js"></script><meta name="referrer" content="no-referrer"><script defer src="/sso.js?v=visibility1"></script>
 <body class="sso-page"><main id="sso"><p id="pending">로그인 상태를 확인하고 있습니다.</p>
 <section id="account-form" hidden>
 <b>ETECH SYSTEM &gt; TECH CENTER &gt; SOL기술사업부 &gt; SSE기술팀</b>
 <h1>SSE기술팀 페이지 통합 로그인</h1>
-<div class="pages"><strong>로그인이 필요한 페이지</strong><div id="targets">
-<span data-app="ma">유지보수 자산내역</span><span data-app="case">Case 관리</span><span data-app="elk">ELK 자동 설치</span><span data-app="jandi">Jandi Search</span>
-<span data-app="paloalto">Palo Alto</span><span data-app="cloudflare">Cloudflare</span>
-</div><p id="teamDestination" role="status"></p></div>
+<div class="pages"><div id="loginPageList" hidden><strong>로그인이 필요한 페이지</strong><div id="targets"></div></div><p id="teamDestination" role="status"></p></div>
 <form id="login" method="post">
 <div class="line"><strong id="caption">사용자 선택</strong><button type="button" id="add">＋ 신규 사용자 추가</button></div>
 <div id="users" role="group" aria-labelledby="caption"></div>

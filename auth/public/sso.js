@@ -54,7 +54,15 @@ send('ssoCheck').then(data=>{
  if(!data)return;
  document.body.dataset.loginApp = data.app;
  renderLoginHeader(data.app);
- for(const tag of $('targets').children)if(tag.dataset.app===data.app)tag.setAttribute('aria-current','page');
+ const targets=$('targets');
+ targets.replaceChildren();
+ for(const app of data.loginPages||[]){
+   const tag=document.createElement('span');
+   tag.dataset.app=app.code;tag.textContent=app.label;
+   if(app.code===data.app)tag.setAttribute('aria-current','page');
+   targets.append(tag);
+ }
+ $('loginPageList').hidden=!targets.childElementCount;
  const remembered=lastUser();
  let previous;
  for(const u of data.users){
