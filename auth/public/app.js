@@ -41,20 +41,77 @@ function row(parent,values){
 function button(cell,text,fn){const el=document.createElement('button');el.textContent=text;el.onclick=safe(fn);cell.append(el)}
 const time=t=>t?new Date(t).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'—';
 const events={signup:'신규 계정 신청',login:'로그인',failure:'인증 실패',import:'최초 이관',reset:'비밀번호 초기화',edit:'계정 변경',create:'생성',delete:'삭제',revoke:'강제 로그아웃',password:'비밀번호 변경'};
+function node(parent,tag,cls='',value=''){
+ const el=document.createElement(tag);el.className=cls;el.textContent=value;parent.append(el);return el;
+}
+const filters=['findUser','stateFilter','roleFilter','serviceFilter'];
+for(const id of filters)$(id).addEventListener('input',renderUsers);
+$('clearFilters').onclick=()=>{for(const id of filters)$(id).value='';renderUsers()};
+function renderUsers(){
+ if(!snapshot)return;
+ const {users,apps,me}=snapshot;
+ const [q,state,role,service]=filters.map(id=>$(id).value.trim().toLowerCase());
+ const list=$('users');list.replaceChildren();
+ for(const u of users){
+   const status=u.requested_app?'승인 대기':!u.enabled?'중지':u.password_source?'첫 로그인 대기':'활성';
+   if(!u.name.toLowerCase().includes(q)||(state&&state!==status)||(role&&!u[role])||(service&&!u.apps.some(code=>code.toLowerCase()===service)))continue;
+   const tr=list.insertRow();
+   const identity=node(tr.insertCell(),'div','identity');
+   const avatar=node(identity,'span','avatar',Array.from(u.name)[0]);
+   avatar.setAttribute('aria-hidden','true');avatar.dataset.tone=u.name.codePointAt(0)%4;
+   const info=node(identity,'div');
+   node(info,'strong','',u.name);
+   if(u.id===me)node(info,'small','mine','나');
+   const roles=node(info,'div','chips');
+   if(u.admin)node(roles,'span','role','통합 관리자');
+   if(u.ma_admin)node(roles,'span','role','MA 마스터');
+   if(u.ma_sensitive)node(roles,'span','sensitive','MA 민감정보');
+   const st=tr.insertCell();
+   node(st,'span','state '+(u.requested_app?'pending':!u.enabled?'off':u.password_source?'first':'active'),status);
+   const source=u.requested_app||u.password_source;
+   if(source)node(st,'small','origin',apps.find(a=>a.code===source)?.label||source);
+   const chips=node(tr.insertCell(),'div','chips services');
+   for(const a of apps)if(u.apps.includes(a.code))node(chips,'span','service',a.label);
+   if(!chips.childElementCount)chips.textContent='미지정';
+   const visits=tr.insertCell();visits.dataset.label='로그인 수';visits.textContent=Number(u.visits||0).toLocaleString('ko-KR');
+   const last=tr.insertCell();last.dataset.label='최근 로그인 (KST)';
+   if(u.last_login){
+     const [day,clock]=new Date(u.last_login).toLocaleString('sv-SE',{timeZone:'Asia/Seoul'}).split(' ');
+     node(last,'span','',day);node(last,'small','clock',clock);
+   }else last.textContent='기록 없음';
+   const sessions=tr.insertCell();sessions.dataset.label='세션';
+   node(sessions,'span',Number(u.sessions)?'online':'',u.sessions||0);
+   const cell=tr.insertCell();
+   button(cell,u.requested_app?'승인 검토':'수정',()=>edit(u));
+   cell.firstChild.className=u.requested_app?'primary':'editUser';
+   const more=node(cell,'details','more');
+   const summary=node(more,'summary','','•••');summary.setAttribute('aria-label',u.name+' 추가 관리');
+   const actions=node(more,'div','actions');
+   for(const [action,label] of [['revoke','강제 로그아웃'],['delete','삭제']])button(actions,label,async()=>{
+     more.open=false;
+     if(!confirm(u.name+' 계정을 '+label+' 처리할까요?'))return;
+     await call(action,{id:u.id,revision:u.revision});if(me===u.id)reset();else await refresh();
+   });
+ }
+ $('matched').textContent=list.rows.length+' / '+users.length+'명';
+ $('noUsers').hidden=!!list.rows.length;
+}
+document.addEventListener('click',e=>{for(const m of document.querySelectorAll('.more[open]'))if(!m.contains(e.target))m.open=false});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')for(const m of document.querySelectorAll('.more[open]')){m.open=false;m.firstChild.focus()}});
 async function refresh(){
  snapshot=await call('dashboard');
  const {users,apps,logs,me}=snapshot;
  $('board').hidden=false;$('exit').hidden=false;$('gate').hidden=true;
  $('users').replaceChildren();$('logs').replaceChildren();
- $('counts').textContent='전체 '+users.length+'명　 활성 '+users.filter(u=>u.enabled).length+'명　 연결 세션 '+users.reduce((n,u)=>n+Number(u.sessions),0)+'개';
- for(const u of users){
-   const cell=row('users',[u.name+(u.admin?' · 관리자':'')+(u.ma_sensitive?' · MA 민감정보':''),u.requested_app?'승인 대기 · '+u.requested_app.toUpperCase():u.enabled?(u.password_source?'첫 로그인 대기 · '+u.password_source:'활성'):'중지',apps.filter(a=>u.apps.includes(a.code)).map(a=>a.label).join(', '),u.visits,time(u.last_login),u.sessions]).insertCell();
-   button(cell,u.requested_app?'승인 검토':'수정',()=>edit(u));
-   for(const [action,label] of [['revoke','강제 로그아웃'],['delete','삭제']])button(cell,label,async()=>{
-     if(!confirm(u.name+' 계정을 '+label+' 처리할까요?'))return;
-     await call(action,{id:u.id,revision:u.revision});if(me===u.id)reset();else await refresh();
-   });
+ $('counts').replaceChildren();
+ for(const [label,value] of [['전체 계정',users.length],['활성 계정',users.filter(u=>u.enabled).length],['승인 대기',users.filter(u=>u.requested_app).length],['연결 세션',users.reduce((n,u)=>n+Number(u.sessions),0)]]){
+   const card=node($('counts'),'div','metric');
+   node(card,'span','',label);node(card,'strong','',value.toLocaleString('ko-KR'));
  }
+ const filter=$('serviceFilter'),previous=filter.value;
+ filter.replaceChildren(new Option('모든 서비스',''),...apps.map(a=>new Option(a.label,a.code)));
+ if(apps.some(a=>a.code===previous))filter.value=previous;
+ renderUsers();
  for(const l of logs)row('logs',[time(l.at),l.username,l.app,events[l.event]||l.event,l.actor||'—']);
 }
 function check(parent,name,label,checked){

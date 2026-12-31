@@ -1,4 +1,4 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>이테크시스템 · 통합 계정 관리</title><link rel="stylesheet" href="/style.css?v=sse-home-1"><script defer src="/app.js?v=ma-sensitive-1"></script>
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>이테크시스템 · 통합 계정 관리</title><link rel="stylesheet" href="/style.css?v=directory2"><script defer src="/app.js?v=directory2"></script>
 <header><strong>ETECH SYSTEM</strong><span>통합 계정 관리</span>
 <nav aria-label="계정 관리 메뉴"><a href="https://etech-sse.vercel.app/home.html">← 홈으로 돌아가기</a><button id="exit" type="button" hidden>로그아웃</button></nav></header>
 <main><p role="status" id="msg"></p>
@@ -9,7 +9,17 @@
 <p>신뢰할 수 있는 MA data.json 백업을 선택하세요. 계정 필드만 전송합니다. 기존 MA 관리자 중 한 명을 통합 관리자로 지정합니다. 이관은 한 번만 가능합니다.</p>
 <form id="init"><input type="file" accept=".json" id="file" required><label>통합 관리자<select id="root" required></select></label><label>이관 키<input name="secret" type="password" autocomplete="off" required></label><button>계정 이관</button></form></details></section>
 <section id="self" hidden><h2>내 비밀번호 변경</h2><form id="change"><label>새 비밀번호<input name="password" type="password" autocomplete="new-password" minlength="12" required></label><label>비밀번호 확인<input name="verify" type="password" autocomplete="new-password" required></label><button class="primary">변경 후 전체 로그아웃</button></form></section>
-<div id="board" hidden><div class="bar"><h1>사용자</h1><button id="refresh">새로고침</button><button id="add" class="primary">+ 계정 추가</button></div><div id="counts"></div>
+<div id="board" hidden><div class="bar"><h1>사용자 관리</h1><button id="refresh">새로고침</button><button id="add" class="primary">+ 계정 추가</button></div><div id="counts"></div>
+<section id="directory" aria-label="사용자 목록">
+<div class="filters">
+<input type="search" id="findUser" aria-label="이름 검색" placeholder="사용자 이름 검색">
+<select id="stateFilter" aria-label="계정 상태"><option value="">모든 상태</option><option>활성</option><option>승인 대기</option><option>첫 로그인 대기</option><option>중지</option></select>
+<select id="roleFilter" aria-label="권한"><option value="">모든 권한</option><option value="admin">통합 관리자</option><option value="ma_admin">MA 마스터</option><option value="ma_sensitive">MA 민감정보</option></select>
+<select id="serviceFilter" aria-label="허용 서비스"></select>
+<button id="clearFilters">초기화</button><span id="matched" role="status"></span></div>
+<table aria-label="사용자별 계정 정보"><thead><tr><th>사용자 · 권한</th><th>상태</th><th>허용 서비스</th><th>로그인 수</th><th>최근 로그인 (KST)</th><th>세션</th><th>관리</th></tr></thead><tbody id="users"></tbody></table>
+<p id="noUsers" hidden>조건에 맞는 사용자가 없습니다.</p>
+</section>
 <section><details><summary>기존 팀 계정 가져오기</summary>
 <p>팀 로그인 ID와 본인을 확인한 뒤 연결하세요. 기존 통합 계정은 비밀번호가 유지됩니다. 새 통합 계정은 처음 가져온 팀의 비밀번호를 그대로 사용합니다. 팀 역할과 프로젝트 소유권은 그대로 유지됩니다.</p>
 <select id="teamSource" aria-label="이관할 팀"><option value="paloalto">Palo Alto</option><option value="cloudflare">Cloudflare</option></select>
@@ -22,7 +32,7 @@
 <button class="primary">확인 후 가져오기</button><button id="teamCancel" type="button">취소</button></form>
 </details></section>
 
-<section><div class="scroll"><table><thead><tr><th>이름</th><th>상태</th><th>허용 서비스</th><th>로그인 수</th><th>최근 로그인</th><th>세션</th><th>관리</th></tr></thead><tbody id="users"></tbody></table></div></section>
+
 <section><details><summary>서비스 등록</summary><p>앱 코드에 맞는 CLIENT_대문자코드 비밀키와 신규 서비스의 미들웨어를 별도 설정하세요.</p><form id="register"><input name="code" placeholder="앱 코드 (예: archive)" pattern="[a-z][a-z0-9_]{1,30}" required><input name="label" placeholder="서비스 이름" required><button>서비스 추가</button></form></details></section>
 <section><h2>최근 활동 100건</h2><div class="scroll"><table><thead><tr><th>일시 (한국)</th><th>대상</th><th>서비스</th><th>작업</th><th>처리자</th></tr></thead><tbody id="logs"></tbody></table></div></section></div>
 <dialog id="editor"><form id="edit"><h2>계정 설정</h2><label>이름<input name="username" required maxlength="100"></label><label>새 비밀번호<input name="password" type="password" minlength="12" placeholder="기존 계정은 비워 두면 유지" autocomplete="new-password"></label>
