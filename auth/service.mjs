@@ -59,7 +59,8 @@ export function createService(pool,env){
    const key=env['CLIENT_'+app.toUpperCase()];
    if(!key||key.length<32||!equal(context.key,key))fail(401);
  }
- if(!ready)ready=(async()=>{for(const sql of schema)await query(sql)})().catch(e=>{ready=null;throw e});
+ // Run idempotent schema migrations in a single round trip on cold starts.
+ if(!ready)ready=query('DO $etech$ BEGIN PERFORM pg_advisory_xact_lock(724901,1); '+schema.join(';\n')+'; END $etech$').catch(e=>{ready=null;throw e});
  await ready;
  if(context.browser&&action==='init'){
    if(!env.IMPORT_SECRET||env.IMPORT_SECRET.length<32||!equal(b.secret,env.IMPORT_SECRET))fail(403,'이관 키를 확인하세요.');
@@ -77,8 +78,27 @@ export function createService(pool,env){
      return {ok:true,count:b.users.length};
    });
  }
- if(!await one('select id from et_meta where id=1'))fail(503,'최초 이관이 필요합니다.');
- if(!context.browser&&!await one('select code from et_apps where code=$1',app))fail(403);
+ // The hot path checks service registration, session, permissions and team identity
+ // in one database round trip. Never cache session or authorization decisions.
+ if(!context.browser&&action==='check'){
+   const u=await one(`select exists(select 1 from et_meta where id=1) as imported,
+     exists(select 1 from et_apps where code=$2) as registered,
+     u.id,u.name,u.enabled,u.apps,u.admin,u.ma_admin,u.ma_sensitive,t.local_id as team_id
+     from (select 1) as base
+     left join et_sessions s on s.sid=$1 and s.app=$2 and s.expires>now()
+     left join et_users u on u.id=s.uid
+     left join et_team_links t on t.team=$2 and t.uid=u.id`,digest(String(b.token)),app);
+   if(!u.imported)fail(503,'최초 이관이 필요합니다.');
+   if(!u.registered)fail(403);
+   if(!allowed(u,app))fail(401);
+   if(app==='ma')return {...profile(u),maSensitive:u.ma_sensitive===true};
+   if(app==='case')return {...profile(u),isAccountAdmin:u.admin===true};
+   if(['paloalto','cloudflare'].includes(app)&&u.team_id)return {...profile(u),teamId:u.team_id};
+   return profile(u);
+ }
+ const status=await one('select exists(select 1 from et_meta where id=1) as imported, exists(select 1 from et_apps where code=$1) as registered',app);
+ if(!status.imported)fail(503,'최초 이관이 필요합니다.');
+ if(!context.browser&&!status.registered)fail(403);
  // The app keeps the verifier in a host-only cookie. Only its digest is stored.
  const origins={calendar:'https://etech-calendar.vercel.app',paloalto:'https://etech-sse-paloalto.vercel.app',cloudflare:'https://etech-sse-cloudflare.vercel.app',ma:'https://etech-sym-ma.vercel.app',case:'https://etech-sym-case.vercel.app',elk:'https://etech-elk.vercel.app',jandi:'https://jandi-search.vercel.app'};
  const valid=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
@@ -88,8 +108,7 @@ export function createService(pool,env){
    if(!origin||b.origin!==origin||!origin.startsWith('https://'))fail(403);
    requireOk(valid(b.verifier)&&typeof b.path==='string'&&b.path.length<8192&&b.path.startsWith('/')&&new URL(b.path,origin).origin===origin);
    const flow=random();
-   await query('delete from et_flows where expires<=now()');
-   await query("insert into et_flows(flow,app,origin,path,proof,expires) values($1,$2,$3,$4,$5,now()+interval '10 minutes')",flow,app,origin,b.path,digest(b.verifier));
+   await query("with expired as (delete from et_flows where expires<=now()) insert into et_flows(flow,app,origin,path,proof,expires) values($1,$2,$3,$4,$5,now()+interval '10 minutes')",flow,app,origin,b.path,digest(b.verifier));
    return {flow};
  }
  if(!context.browser&&action==='exchange'){
@@ -100,8 +119,9 @@ export function createService(pool,env){
      const root=await one("select u.*,s.expires from et_sessions s join et_users u on u.id=s.uid where s.sid=$1 and s.app='sso' and s.expires>now() for share of s",f.parent);
      if(!allowed(root,app))fail(401);
      const token=random();
-     await query('insert into et_sessions(sid,uid,app,expires,parent) values($1,$2,$3,$4,$5)',digest(token),root.id,app,root.expires,f.parent);
-     await log(root,'login');
+     await query(`with child as (
+       insert into et_sessions(sid,uid,app,expires,parent) values($1,$2,$3,$4,$5) returning uid,app
+     ) insert into et_log(uid,username,app,event,actor) select uid,$6,app,'login',null from child`,digest(token),root.id,app,root.expires,f.parent,root.name);
      return {token,path:f.path};
    });
  }
@@ -134,9 +154,12 @@ export function createService(pool,env){
    }
    if(action==='ssoCheck'){
      const parent=digest(context.cookie||'');
-     const user=await one("select u.* from et_sessions s join et_users u on u.id=s.uid where s.sid=$1 and s.app='sso' and s.expires>now()",parent);
+     const user=context.cookie?await one("select u.* from et_sessions s join et_users u on u.id=s.uid where s.sid=$1 and s.app='sso' and s.expires>now()",parent):null;
      if(allowed(user,app))return issue(parent);
-     return {app,denied:!!user,loginPages:await query(loginPagesSql),users:await query('select id,name from et_users where enabled and $1=any(apps) order by name',app)};
+     const lists=await one(`select
+       coalesce((select json_agg(p) from (${loginPagesSql}) p),'[]'::json) as "loginPages",
+       coalesce((select json_agg(u) from (select id,name from et_users where enabled and $1=any(apps) order by name) u),'[]'::json) as users`,app);
+     return {app,denied:!!user,...lists};
    }
  }
  if(action==='list'&&!context.browser)return {users:await query('select id,name from et_users where enabled and $1=any(apps) order by name',app)};
@@ -178,10 +201,9 @@ export function createService(pool,env){
        await log(u,'팀 비밀번호 전환 완료');
      }
      const token=randomBytes(32).toString('hex');
-     await query('delete from et_limit where uid=$1',u.id);
-     await query('delete from et_sessions where expires<=now()');
+     await query(`with reset_limit as (delete from et_limit where uid=$1)
+       delete from et_sessions where expires<=now() or ($2::boolean and sid=$3 and app='sso')`,u.id,!!flow,digest(context.cookie||''));
      if(flow){
-       await query("delete from et_sessions where sid=$1 and app='sso'",digest(context.cookie||''));
        await query("insert into et_sessions(sid,uid,app,expires) values($1,$2,'sso',now()+interval '72 hours')",digest(token),u.id);
        return issue(digest(token),token);
      }

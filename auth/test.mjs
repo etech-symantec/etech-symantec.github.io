@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import {pbkdf2Sync} from 'node:crypto';
 import {createService} from './service.mjs';
 const db=new PGlite();
+let queryCount=0;
 const key='k'.repeat(48),secret='s'.repeat(48);
-const run=createService({connect:async()=>({query:db.query.bind(db),release(){}})},{CLIENT_PALOALTO:key,CLIENT_CLOUDFLARE:key,CLIENT_CALENDAR:key,CLIENT_MA:key,CLIENT_CASE:key,CLIENT_ELK:key,CLIENT_JANDI:key,IMPORT_SECRET:secret});
+const run=createService({connect:async()=>({query:(...args)=>{queryCount++;return db.query(...args)},release(){}})},{CLIENT_PALOALTO:key,CLIENT_CLOUDFLARE:key,CLIENT_CALENDAR:key,CLIENT_MA:key,CLIENT_CASE:key,CLIENT_ELK:key,CLIENT_JANDI:key,IMPORT_SECRET:secret});
 const password='old-password';
 const user={id:'u1',name:'테스트',pwSalt:Buffer.alloc(16).toString('base64'),pwHash:pbkdf2Sync(password,Buffer.alloc(16),150000,32,'sha256').toString('base64'),pwIterations:150000,isAdmin:true};
 const admin={browser:true};
@@ -30,7 +31,9 @@ await op('save',{...first,apps:['ma','case','elk','jandi','paloalto','cloudflare
 await error(op('save',first),409);
 for(const code of ['ma','case','elk','jandi','paloalto','cloudflare','calendar']){
  const {token}=await app(code,'login',{id:'u2',password});
+ const beforeCheck=queryCount;
  assert.equal((await app(code,'check',{token})).name,'신규');
+ assert.equal(queryCount-beforeCheck,1,'session check must use one DB query');
  await error(app(code==='ma'?'case':'ma','check',{token}),401);
  await error(app(code,'dashboard',{token}),403);
  await app(code,'logout',{token});
@@ -78,6 +81,16 @@ await error(app('ma','begin',{origin:'https://other.example',path:'/',verifier})
  assert.deepEqual(await pageCodes(),initial);
  await app('ma','logout',unprivileged);
  console.log('PASS login list defaults, visibility, admin-only update, rollback, session preservation');
+}
+// Initial login uses two DB round trips to create a flow, and three
+// to load an uncached login screen without an existing SSO cookie.
+{
+ const beforeBegin=queryCount;
+ const f=await start('ma');
+ assert.equal(queryCount-beforeBegin,2);
+ const beforeCheck=queryCount;
+ assert.ok((await check(f)).users.length);
+ assert.equal(queryCount-beforeCheck,3);
 }
 const m=await start('ma');
 const sign=await run({action:'ssoLogin',id:'u2',password,flow:m.flow},browser);

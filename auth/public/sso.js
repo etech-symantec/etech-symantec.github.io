@@ -1,3 +1,16 @@
+// Check the shared session while the page's styles and navigation are still loading.
+const flow=new URLSearchParams(location.search).get('flow');
+async function requestAccount(action,extra={}){
+ const r=await fetch('/api/account',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,flow,...extra})});
+ const data=await r.json();
+ if(!r.ok)throw Error(r.status===401?'계정과 비밀번호를 확인하세요.':data.error||'인증 서버를 확인하세요.');
+ return data;
+}
+const initialCheck=requestAccount('ssoCheck').then(data=>{
+ if(data.redirect){location.replace(data.redirect);return {data:null}}
+ return {data};
+}).catch(error=>({error}));
+function initialize(){
 const $=id=>document.getElementById(id);
 const form=$('login'),signup=$('signup'),statusEl=$('notice'),pw=$('pw'),users=$('users'),toggle=$('show');
 const submit=form.querySelector('[type=submit]');
@@ -19,16 +32,9 @@ let selected='',message='';
 const lastKey='etech.sso.lastUserId';
 function lastUser(){try{return localStorage.getItem(lastKey)}catch{return null}}
 toggle.onclick=()=>{pw.type=pw.type==='password'?'text':'password';toggle.textContent=pw.type==='password'?'보기':'숨김'};
-const pending=$('pending'),flow=new URLSearchParams(location.search).get('flow');
+const pending=$('pending');
 async function send(action,extra={}){
- const started=performance.now();
- const r=await fetch('/api/account',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,flow,...extra})});
- const data=await r.json();
- if(action==='ssoLogin'&&!reduced.matches){
-   const remaining=320-(performance.now()-started);
-   if(remaining>0)await new Promise(resolve=>setTimeout(resolve,remaining));
- }
- if(!r.ok)throw Error(r.status===401?'계정과 비밀번호를 확인하세요.':data.error||'인증 서버를 확인하세요.');
+ const data=await requestAccount(action,extra);
  if(data.redirect){
    if(action==='ssoLogin'){try{localStorage.setItem(lastKey,extra.id)}catch{}}
    const view=document.querySelector('.pa-header-wrap')?.dataset.destination;
@@ -37,7 +43,7 @@ async function send(action,extra={}){
    if(action==='ssoLogin'){
      pw.value='';
      feedback('success');
-     if(!reduced.matches)await new Promise(resolve=>setTimeout(resolve,680));
+     if(!reduced.matches)await new Promise(resolve=>setTimeout(resolve,220));
    }
    location.replace(destination.href);return}
  return data;
@@ -50,10 +56,12 @@ function mode(create){
 }
 $('add').onclick=()=>mode(true);
 $('back').onclick=()=>mode(false);
-send('ssoCheck').then(data=>{
+initialCheck.then(({data,error})=>{
+ if(error)throw error;
+
  if(!data)return;
  document.body.dataset.loginApp = data.app;
- renderLoginHeader(data.app);
+ if(typeof renderLoginHeader==='function')renderLoginHeader(data.app);
  const targets=$('targets');
  targets.replaceChildren();
  for(const app of data.loginPages||[]){
@@ -106,3 +114,11 @@ signup.onsubmit=async e=>{
  }catch(err){statusEl.textContent=err.message}
  finally{btn.disabled=false;$('back').disabled=false}
 };
+
+}
+let initialized=false;
+function startOnce(){if(!initialized){initialized=true;initialize()}}
+if(document.readyState==='loading'||(document.readyState==='interactive'&&typeof renderLoginHeader!=='function')){
+ document.addEventListener('DOMContentLoaded',startOnce,{once:true});
+ window.addEventListener('load',startOnce,{once:true});
+}else startOnce();
