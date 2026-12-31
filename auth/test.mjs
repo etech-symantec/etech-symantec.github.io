@@ -4,7 +4,7 @@ import {pbkdf2Sync} from 'node:crypto';
 import {createService} from './service.mjs';
 const db=new PGlite();
 const key='k'.repeat(48),secret='s'.repeat(48);
-const run=createService({connect:async()=>({query:db.query.bind(db),release(){}})},{CLIENT_PALOALTO:key,CLIENT_CLOUDFLARE:key,CLIENT_MA:key,CLIENT_CASE:key,CLIENT_ELK:key,CLIENT_JANDI:key,IMPORT_SECRET:secret});
+const run=createService({connect:async()=>({query:db.query.bind(db),release(){}})},{CLIENT_PALOALTO:key,CLIENT_CLOUDFLARE:key,CLIENT_CALENDAR:key,CLIENT_MA:key,CLIENT_CASE:key,CLIENT_ELK:key,CLIENT_JANDI:key,IMPORT_SECRET:secret});
 const password='old-password';
 const user={id:'u1',name:'테스트',pwSalt:Buffer.alloc(16).toString('base64'),pwHash:pbkdf2Sync(password,Buffer.alloc(16),150000,32,'sha256').toString('base64'),pwIterations:150000,isAdmin:true};
 const admin={browser:true};
@@ -26,9 +26,9 @@ assert.deepEqual(await app('case','list'),{users:[]});
 await error(app('case','login',{id:'u2',password}),401);
 assert.equal((await target('u1')).ma_sensitive,false);
 const first=await target('u2');
-await op('save',{...first,apps:['ma','case','elk','jandi','paloalto','cloudflare']});
+await op('save',{...first,apps:['ma','case','elk','jandi','paloalto','cloudflare','calendar']});
 await error(op('save',first),409);
-for(const code of ['ma','case','elk','jandi','paloalto','cloudflare']){
+for(const code of ['ma','case','elk','jandi','paloalto','cloudflare','calendar']){
  const {token}=await app(code,'login',{id:'u2',password});
  assert.equal((await app(code,'check',{token})).name,'신규');
  await error(app(code==='ma'?'case':'ma','check',{token}),401);
@@ -48,7 +48,7 @@ for(const code of ['ma','case','elk','jandi','paloalto','cloudflare']){
  await error(app('ma','check',{token}),401);
  assert.equal((await target('u2')).ma_sensitive,false);
 }
-const domains={ma:'etech-sym-ma',case:'etech-sym-case',elk:'etech-elk',jandi:'jandi-search',paloalto:'etech-sse-paloalto',cloudflare:'etech-sse-cloudflare'};
+const domains={calendar:"etech-calendar",ma:'etech-sym-ma',case:'etech-sym-case',elk:'etech-elk',jandi:'jandi-search',paloalto:'etech-sse-paloalto',cloudflare:'etech-sse-cloudflare'};
 const verifier='a'.repeat(64),browser={browser:true};
 async function start(code){
  const origin='https://'+domains[code]+'.vercel.app';
@@ -67,7 +67,7 @@ await error(app('case','exchange',grant),401);
 const maSession=await app('ma','exchange',grant);
 await error(app('ma','exchange',grant),401);
 const sessions={ma:maSession};
-for(const code of ['case','elk','jandi','paloalto','cloudflare']){
+for(const code of ['case','elk','jandi','paloalto','cloudflare','calendar']){
  const f=await start(code);
  sessions[code]=await app(code,'exchange',consume(f,await check(f)));
  assert.equal(sessions[code].path,'/page?q=1');
@@ -79,6 +79,7 @@ assert.ok((await check(await start('ma'))).users);
 const limited=await start('ma');
 browser.cookie=(await run({action:'ssoLogin',id:'u1',password,flow:limited.flow},browser)).token;
 assert.equal((await check(await start('case'))).denied,true);
+assert.equal((await check(await start('calendar'))).denied,true);
 console.log('PASS cross-domain SSO, proof, replay, access denial and logout');
 const login=async()=>app('case','login',{id:'u2',password});
 const a=await login();
