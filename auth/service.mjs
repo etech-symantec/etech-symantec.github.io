@@ -188,6 +188,7 @@ export function createService(pool,env){
  const me=await session(false);
  if(!allowed(me,app))fail(401);
  if(action==='check'){
+   if(app==='case')return {...profile(me),isAccountAdmin:me.admin===true};
    if(['paloalto','cloudflare'].includes(app)){
      const link=await one('select local_id from et_team_links where team=$1 and uid=$2',app,me.id);
      if(link)return {...profile(me),teamId:link.local_id};
