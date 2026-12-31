@@ -54,3 +54,13 @@ html[data-holiday-skin] body.sso-page{background:var(--hs-bg)!important;backgrou
  body.sso-page #hs-badge{position:static;align-self:center;margin:0 0 16px}
  #sso{padding:32px 6px 18px}
 }
+
+.sso-page .pa-header-wrap{flex:none;width:100%;padding-inline:0;background:transparent}
+.sso-page .pa-header-wrap .pa-nav-btn{font-family:inherit;cursor:pointer}
+.sso-page .pa-header-wrap .pa-home-icon img{object-fit:contain;width:26px;height:26px}
+#account-form #teamDestination:not(:empty){margin-top:8px;color:#174fa8;font-weight:600}
+@media(max-width:900px){
+ .sso-page .pa-dashboard-header{flex-wrap:wrap;gap:6px}
+ .sso-page .pa-header-actions,.sso-page .pa-header-nav{width:100%;flex-wrap:wrap;justify-content:flex-start}
+ .sso-page .pa-header-wrap #hs-default-theme{top:calc(100% + 8px)}
+}

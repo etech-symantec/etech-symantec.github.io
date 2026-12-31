@@ -1,7 +1,7 @@
 // Shared login header. Generated from header.js and holiday-skin.js in this repository.
 window.pageTitle='통합 로그인';
 window.pageVersion='SSO';
-document.addEventListener("DOMContentLoaded", function () {
+function renderCommonHeader(){
   // HTML에서 설정한 변수가 있으면 사용하고, 없으면 기본값 사용
   const title = window.pageTitle || "기본 타이틀";
   const version = window.pageVersion || "ver.1.0";
@@ -673,9 +673,164 @@ document.addEventListener("DOMContentLoaded", function () {
     ro.observe(dashboardHeader);
     ro.observe(brandArea);
   }
+}
+
+function renderTeamHeader(pa){
+const CLOUDFLARE_URL='https://etech-sse-cloudflare.vercel.app/';
+const PALOALTO_URL='https://etech-sse-paloalto.vercel.app/';
+const BROADCOM_URL='https://etech-symantec.github.io/';
+const ADMIN_URL='https://etech-sse.vercel.app/';
+const ADMIN_KEYWORD='sse';
+const CALENDAR_URL='https://etech-calendar.vercel.app/';
+
+const css=document.createElement('link');
+css.rel='stylesheet';
+css.href=pa?'/header-pa.css':'/header-cf.css';
+document.head.appendChild(css);
+const title=pa?'Palo Alto 팀 페이지':'Cloudflare 팀 페이지';
+const version='SSO';
+const needsAuth=false;
+const menu=[{caption:'팀\n관리',items:[
+ {id:'navProjects',icon:'▦',label:'프로젝트',tip:'로그인 후 프로젝트 관리로 이동'},
+ {id:'navMembers',icon:'♙',label:'엔지니어',tip:'로그인 후 엔지니어 목록 및 가입 승인으로 이동'}
+]}];
+if(pa)menu.push({caption:'기술\n가이드',items:[
+ {id:'navInitialConfig',icon:'⚙',label:'초기설정',tip:'Prisma Access SASE 초기 구축 및 정책 마이그레이션 가이드',href:PALOALTO_URL+'initial-config.html',newTab:true},
+ {id:'navQuickConfig',icon:'⚡',label:'PoC구성',tip:'Internet-only Prisma Access PoC 구성 및 기능 검수',href:PALOALTO_URL+'quick-config.html',newTab:true},
+ {id:'navSamlConfig',icon:'🔑',label:'SAML 연동',tip:'Microsoft Entra ID 및 Okta SAML 상세 연동 가이드',href:PALOALTO_URL+'saml-config.html',newTab:true}
+]});
+const paLogo='data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%23FA582D%22%2F%3E%3Csvg%20x%3D%227%22%20y%3D%227%22%20width%3D%2250%22%20height%3D%2250%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22%23fff%22%3E%3Cpath%20d%3D%22m10.278%2015.443%201.705%201.705-3.426%203.426-3.427-3.426%208.592-8.591-1.705-1.705%203.426-3.426%203.427%203.426-8.592%208.591zM0%2012.017l3.426%203.426%208.591-8.59-3.426-3.427L0%2012.017zm11.983%205.13%203.426%203.427L24%2011.983l-3.426-3.426-8.591%208.59z%22%2F%3E%3C%2Fsvg%3E%3C%2Fsvg%3E';
+const cfLogo='data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22cf%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%23FCAF3C%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23F38020%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2215%22%20fill%3D%22%23fff6e9%22%2F%3E%3Cpath%20d%3D%22M13%2043h36c4%200%207-3%207-7s-3-7-7-7h-2c-2-8-9-13-17-13-8%200-15%206-17%2014-5%201-8%204-8%208%200%203%203%205%208%205z%22%20fill%3D%22url(%23cf)%22%2F%3E%3Cpath%20d%3D%22M20%2044h32c3%200%205-2%205-5s-2-5-5-5H35l-5%2010H20z%22%20fill%3D%22%23F6821F%22%2F%3E%3Cpath%20d%3D%22M24%2035h17%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E';
+function esc(x){const span=document.createElement('span');span.textContent=String(x??'');return span.innerHTML.replaceAll('"','&quot;')}
+
+function itemHTML(it){
+  const isLink=!!it.href;
+  const tag=isLink?'a':'button';
+  let attrs=isLink?' href="'+esc(it.href)+'"'+(it.newTab?' target="_blank" rel="noopener"':''):' type="button"';
+  if(it.id)attrs+=' id="'+esc(it.id)+'"';
+  attrs+=' class="pa-nav-btn'+(it.active?' active':'')+'"'+(it.active?' aria-current="page"':'')+' data-tip="'+esc(it.tip||'')+'"';
+  return '<'+tag+attrs+'><span class="pa-nav-icon">'+esc(it.icon||'')+'</span><span class="pa-nav-label">'+esc(it.label||'')+'</span></'+tag+'>';
+}
+const navHTML=menu.length?'<nav class="pa-header-nav" aria-label="'+(pa?'팔로알토':'클라우드플레어')+' 메뉴">'+menu.map(g=>
+  '<div class="pa-menu-group"><span class="pa-group-caption">'+esc(g.caption||'')+'</span><div class="pa-group-items">'+(g.items||[]).map(itemHTML).join('')+'</div></div>'
+).join('')+'</nav>':'';
+const accountHTML=needsAuth?'<div class="pa-account"><span class="pa-account-name" id="myName"></span><span class="pa-account-role" id="myRole"></span><button type="button" id="logout" class="pa-logout">로그아웃</button></div>':'';
+
+const el=document.createElement('div');
+el.className='pa-header-wrap'+(needsAuth?' pa-needs-auth':'');
+el.innerHTML='<div class="pa-dashboard-header">'+
+ '<div class="pa-brand-area"><button type="button" class="pa-home-btn pa-brand-switcher" id="paBrandSwitcher" aria-label="브랜드 페이지 선택" aria-haspopup="dialog" aria-expanded="false" aria-controls="paBrandPopup" title="클라우드플레어 / 팔로알토 / 브로드컴 페이지 선택"><span class="pa-home-icon pa-brand-icon" aria-hidden="true"><img src="'+(pa?paLogo:cfLogo)+'" alt="" loading="eager"></span></button>'+
+ '<div class="pa-brand-copy"><span class="pa-header-title">'+title+'</span><div class="pa-brand-meta"><span class="pa-header-version">'+version+'</span><span class="pa-header-subtitle">by 이테크시스템</span></div></div></div>'+
+ ((navHTML||accountHTML)?'<div class="pa-header-actions">'+navHTML+accountHTML+'</div>':'')+
+ '</div>';
+document.body.prepend(el);
+
+/* 브랜드 선택 팝업 */
+const switcher=el.querySelector('#paBrandSwitcher');
+const chooser=document.createElement('div');
+chooser.id='paBrandPopup';
+chooser.className='pa-brand-popup';
+chooser.setAttribute('role','dialog');
+chooser.setAttribute('aria-label','이동할 브랜드 페이지 선택');
+chooser.hidden=true;
+chooser.innerHTML='<div class="pa-brand-popup-title">이동할 페이지 선택</div>'+
+ '<div class="pa-brand-choices">'+
+ '<a class="pa-brand-choice" href="'+CLOUDFLARE_URL+'" aria-label="클라우드플레어 팀 페이지로 이동"><span class="pa-brand-choice-image"><img src="'+cfLogo+'"  alt="Cloudflare" loading="lazy"></span><span class="pa-brand-choice-name">클라우드플레어</span></a>'+
+ '<a class="pa-brand-choice" href="'+PALOALTO_URL+'" aria-label="팔로알토 팀 페이지로 이동"><span class="pa-brand-choice-image"><img src="'+paLogo+'"  alt="Palo Alto Networks" loading="lazy"></span><span class="pa-brand-choice-name">팔로알토</span></a>'+
+ '<a class="pa-brand-choice" href="'+BROADCOM_URL+'" aria-label="브로드컴 페이지로 이동"><span class="pa-brand-choice-image"><img src="https://commons.wikimedia.org/wiki/Special:FilePath/Broadcom_logo_%282016-present%29.svg" alt="Broadcom" loading="lazy"></span><span class="pa-brand-choice-name">브로드컴</span></a>'+
+ '</div>';
+el.querySelector('.pa-brand-area').append(chooser);
+function closeChooser(restore=false){
+  if(chooser.hidden)return;
+  chooser.hidden=true;
+  switcher.setAttribute('aria-expanded','false');
+  if(restore)switcher.focus();
+}
+function openChooser(){
+  chooser.hidden=false;
+  switcher.setAttribute('aria-expanded','true');
+  chooser.querySelector('.pa-brand-choice')?.focus();
+}
+switcher.addEventListener('click',()=>{
+  if(chooser.hidden)openChooser();else closeChooser(true);
+});
+document.addEventListener('pointerdown',e=>{
+  if(!chooser.hidden&&!chooser.contains(e.target)&&!switcher.contains(e.target))closeChooser();
 });
 
-;
+/* 팝업이 열린 상태의 키보드: Esc / "sse"(admin) / "1"(캘린더) / Tab 포커스 순환 */
+const openNewTab=url=>window.open(url,'_blank','noopener');
+let keyBuf='';
+let keyTimer=null;
+document.addEventListener('keydown',e=>{
+  if(chooser.hidden)return;
+  if(e.key==='Escape'){e.preventDefault();closeChooser(true);keyBuf='';return;}
+  if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&(e.code==='Digit1'||e.code==='Numpad1')){
+    e.preventDefault();keyBuf='';openNewTab(CALENDAR_URL);return;
+  }
+  /* 한글 IME 상태에서도 동작하도록 e.key 대신 e.code(KeyS, KeyE)로 판별 */
+  if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&/^Key[A-Z]$/.test(e.code)){
+    keyBuf=(keyBuf+e.code.slice(3).toLowerCase()).slice(-ADMIN_KEYWORD.length);
+    clearTimeout(keyTimer);
+    keyTimer=setTimeout(()=>{keyBuf='';},1500);
+    if(keyBuf===ADMIN_KEYWORD){e.preventDefault();keyBuf='';openNewTab(ADMIN_URL);return;}
+  }
+  if(e.key==='Tab'){
+    const links=[...chooser.querySelectorAll('.pa-brand-choice')];
+    if(e.shiftKey&&document.activeElement===links[0]){e.preventDefault();links[links.length-1].focus();}
+    else if(!e.shiftKey&&document.activeElement===links[links.length-1]){e.preventDefault();links[0].focus();}
+  }
+});
+
+/* 메뉴 툴팁 */
+const buttons=[...el.querySelectorAll('.pa-nav-btn')];
+const tip=document.createElement('div');tip.className='pa-tip';tip.setAttribute('aria-hidden','true');document.body.append(tip);
+function hideTip(){tip.classList.remove('visible');tip.setAttribute('aria-hidden','true')}
+function showTip(btn){
+  const rect=btn.getBoundingClientRect();
+  tip.replaceChildren();
+  const label=document.createElement('strong');label.textContent=btn.textContent.trim();
+  const desc=document.createElement('span');desc.textContent=btn.dataset.tip||'';
+  tip.append(label,desc);tip.classList.add('visible');tip.setAttribute('aria-hidden','false');
+  const w=tip.offsetWidth,h=tip.offsetHeight;
+  tip.style.left=Math.max(10,Math.min(innerWidth-w-10,rect.left+rect.width/2-w/2))+'px';
+  tip.style.top=(rect.bottom+h+10>innerHeight?Math.max(10,rect.top-h-11):rect.bottom+11)+'px';
+}
+buttons.forEach(b=>{b.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch')showTip(b)});b.addEventListener('pointerleave',hideTip);b.addEventListener('focus',()=>showTip(b));b.addEventListener('blur',hideTip);b.addEventListener('click',hideTip)});
+window.addEventListener('scroll',hideTip,true);
+window.addEventListener('resize',()=>{hideTip();fit()});
+
+/* 화면이 좁아지면 왼쪽 메뉴 버튼부터 아이콘만 남기고 축소 */
+function fit(){
+  buttons.forEach(b=>b.classList.remove('icon-only'));
+  const header=el.querySelector('.pa-dashboard-header'),brand=el.querySelector('.pa-brand-area'),nav=el.querySelector('.pa-header-nav'),account=el.querySelector('.pa-account');
+  if(!header||!brand||!nav)return;
+  if(innerWidth<=600)return;
+  const available=header.clientWidth-brand.getBoundingClientRect().width-(account?account.getBoundingClientRect().width:0)-45;
+  let i=0;
+  while(nav.getBoundingClientRect().width>available&&i<buttons.length){buttons[i++].classList.add('icon-only')}
+}
+requestAnimationFrame(fit);
+window.addEventListener('load',fit);
+
+css.addEventListener('load',fit);
+for(const [id,view] of [['navProjects','projects'],['navMembers','members']]){
+ const btn=el.querySelector('#'+id);
+ btn.setAttribute('aria-pressed','false');
+ btn.addEventListener('click',()=>{
+   el.querySelectorAll('button.pa-nav-btn').forEach(b=>{
+     b.classList.toggle('active',b===btn);
+     b.setAttribute('aria-pressed',String(b===btn));
+   });
+   el.dataset.destination=view;
+   document.getElementById('teamDestination').textContent='로그인 후 '+btn.querySelector('.pa-nav-label').textContent+' 화면으로 이동합니다.';
+ });
+}
+}
+function renderLoginHeader(app){
+ if(app==='paloalto'||app==='cloudflare')renderTeamHeader(app==='paloalto');
+ else renderCommonHeader();
+}
 /*!
  * holiday-skin.js  v2  —  기념일 자동 스킨 (색상 + 폰트 + 버튼 모양 + 애니메이션 + 헤더 장식)
  *
@@ -1748,7 +1903,7 @@ document.addEventListener("DOMContentLoaded", function () {
     // header.js가 DOMContentLoaded 시점에 헤더를 만들 수 있으므로 즉시 시도 후 필요하면 잠깐 감시합니다.
     var installDefaultThemeButton = function () {
       if (document.getElementById("hs-default-theme")) return true;
-      var wrap = document.querySelector(".header-wrap");
+      var wrap = document.querySelector(".header-wrap, .pa-header-wrap");
       if (!wrap) return false;
 
       var btn = document.createElement("button");

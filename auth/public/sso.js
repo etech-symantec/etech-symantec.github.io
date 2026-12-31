@@ -12,7 +12,10 @@ async function send(action,extra={}){
  if(!r.ok)throw Error(r.status===401?'계정과 비밀번호를 확인하세요.':data.error||'인증 서버를 확인하세요.');
  if(data.redirect){
    if(action==='ssoLogin'){try{localStorage.setItem(lastKey,extra.id)}catch{}}
-   location.replace(data.redirect);return}
+   const view=document.querySelector('.pa-header-wrap')?.dataset.destination;
+   const destination=new URL(data.redirect);
+   if(view==='projects'||view==='members')destination.hash='team-'+view;
+   location.replace(destination.href);return}
  return data;
 }
 function mode(create){
@@ -24,6 +27,7 @@ $('add').onclick=()=>mode(true);
 $('back').onclick=()=>mode(false);
 send('ssoCheck').then(data=>{
  if(!data)return;
+ renderLoginHeader(data.app);
  for(const tag of $('targets').children)if(tag.dataset.app===data.app)tag.setAttribute('aria-current','page');
  const remembered=lastUser();
  let previous;
